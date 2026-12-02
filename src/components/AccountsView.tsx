@@ -37,6 +37,9 @@ import {
   FileUp,
   FileText,
   CheckCheck,
+  Phone,
+  LayoutGrid,
+  Table as TableIcon,
 } from 'lucide-react';
 import ExcelJS from 'exceljs';
 import { CommitteeAccount, UserSession, AccountRoleType } from '../types';
@@ -47,6 +50,7 @@ import {
   AccountRoleOption,
   getRoleOptionById,
 } from '../utils/accountRoles';
+import { normalizeWhatsAppNumber } from '../utils/whatsapp';
 
 export const STANDALONE_APP_URL = 'https://ais-pre-2t5jjthayj7e4yawbgduqv-162480341949.asia-southeast1.run.app';
 
@@ -58,6 +62,7 @@ export interface ParsedExcelAccount {
   accountType: AccountRoleType;
   category: 'admin' | 'petugas';
   username: string;
+  phone: string;
   defaultPin: string;
   avatarBg: string;
   isExisting: boolean;
@@ -107,16 +112,23 @@ export const AccountsView: React.FC<AccountsViewProps> = ({
     return () => unsubscribe();
   }, []);
 
+  // View Mode (Kartu atau Tabel dengan kolom Nomor WA) & Inline Quick WA Editor
+  const [viewMode, setViewMode] = useState<'cards' | 'table'>('cards');
+  const [inlineWaEditId, setInlineWaEditId] = useState<string | null>(null);
+  const [inlineWaValue, setInlineWaValue] = useState('');
+  const [savingInlineWaId, setSavingInlineWaId] = useState<string | null>(null);
+
   // Modal State Single
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
   const [editingAcc, setEditingAcc] = useState<CommitteeAccount | null>(null);
 
-  // Form State Single (ID Personalia, Nama, Pilihan Role Resmi, Username, Password > 6 Angka)
+  // Form State Single (ID Personalia, Nama, Pilihan Role Resmi, Username, No. WA, Password > 6 Angka)
   const [formData, setFormData] = useState({
     idPersonalia: '',
     name: '',
     username: '',
     role: '',
+    phone: '',
     accountType: 'madrasah' as AccountRoleType,
     category: 'petugas' as 'admin' | 'petugas',
     badge: 'Madrasah (Petugas)',
@@ -138,6 +150,7 @@ export const AccountsView: React.FC<AccountsViewProps> = ({
     name: string;
     username?: string;
     role: string;
+    phone?: string;
     accountType?: AccountRoleType;
     category: 'admin' | 'petugas';
     defaultPin: string;
@@ -183,14 +196,20 @@ export const AccountsView: React.FC<AccountsViewProps> = ({
     };
   }, [successMsg]);
 
-  // Filter accounts by category and search (Nama, ID Personalia, Jabatan)
+  // Filter accounts by category/role and search (Nama, ID Personalia, Jabatan, Nomor WA)
   const filteredAccounts = accounts.filter((acc) => {
-    const matchesCategory = activeTab === 'all' || acc.category === activeTab;
+    const resolvedType = acc.accountType || (acc.category === 'admin' ? 'panitia' : 'madrasah');
+    const matchesCategory =
+      activeTab === 'all' ||
+      acc.category === activeTab ||
+      resolvedType === activeTab;
     const q = searchQuery.toLowerCase().trim();
     const matchesSearch =
       !q ||
       acc.name.toLowerCase().includes(q) ||
       (acc.idPersonalia && acc.idPersonalia.toLowerCase().includes(q)) ||
+      (acc.username && acc.username.toLowerCase().includes(q)) ||
+      (acc.phone && acc.phone.toLowerCase().includes(q)) ||
       acc.role.toLowerCase().includes(q) ||
       acc.badge.toLowerCase().includes(q) ||
       acc.id.toLowerCase().includes(q);
@@ -219,7 +238,7 @@ export const AccountsView: React.FC<AccountsViewProps> = ({
       sheet.addRow(['TEMPLATE DATA PENAMBAHAN AKUN PANITIA & PETUGAS']);
       sheet.addRow(['SIE PENGANUGERAHAN - MILAD PONDOK PESANTREN SIDOGIRI']);
       sheet.addRow([
-        'Petunjuk: Isi data akun mulai dari baris ke-5. 5 Kolom yang Dibutuhkan: (ID PERSONALIA, NAMA LENGKAP, PILIHAN ROLE, USERNAME, PASSWORD). Password wajib LEBIH DARI 6 ANGKA (minimal 7 atau 8 digit).'
+        'Petunjuk: Isi data akun mulai dari baris ke-5. Kolom: (ID PERSONALIA, NAMA LENGKAP, PILIHAN ROLE, USERNAME, PASSWORD, NO. WHATSAPP). Password wajib LEBIH DARI 6 ANGKA (minimal 7 atau 8 digit).'
       ]);
       sheet.addRow([]);
 
@@ -234,6 +253,7 @@ export const AccountsView: React.FC<AccountsViewProps> = ({
         'PILIHAN ROLE (1 s.d 5)',
         'USERNAME',
         'PASSWORD (> 6 ANGKA)',
+        'NO. WHATSAPP (WA)',
       ];
 
       const headerRow = sheet.addRow(headers);
@@ -260,15 +280,16 @@ export const AccountsView: React.FC<AccountsViewProps> = ({
         { key: 'role', width: 34 },
         { key: 'username', width: 22 },
         { key: 'pass', width: 24 },
+        { key: 'phone', width: 22 },
       ];
 
       // 5 Sample Pre-filled Rows demonstrating all 5 choices
       const sampleRows = [
-        [1, 'PERS-008', 'Ust. M. Khoiruddin', '1. Panitia (admin)', 'khoiruddin.admin', '12345678'],
-        [2, 'PERS-009', 'Ust. Zainul Hasan', '2. madrasah (petugas)', 'zainul.madrasah', '12345678'],
-        [3, 'PERS-010', 'Ust. Achmad Shodiq', '3. alumni (petugas)', 'shodiq.alumni', '12345678'],
-        [4, 'PERS-011', 'Ust. Qomaruddin', '4. pengurus instansi (petugas)', 'qomar.instansi', '12345678'],
-        [5, 'PERS-012', 'Ust. Baidhowi', '5. pengurus daerah (petugas)', 'baidhowi.daerah', '12345678'],
+        [1, 'PERS-008', 'Ust. M. Khoiruddin', '1. Panitia (admin)', 'khoiruddin.admin', '12345678', '081234567890'],
+        [2, 'PERS-009', 'Ust. Zainul Hasan', '2. madrasah (petugas)', 'zainul.madrasah', '12345678', '081234567891'],
+        [3, 'PERS-010', 'Ust. Achmad Shodiq', '3. alumni (petugas)', 'shodiq.alumni', '12345678', '081234567892'],
+        [4, 'PERS-011', 'Ust. Qomaruddin', '4. pengurus instansi (petugas)', 'qomar.instansi', '12345678', '081234567893'],
+        [5, 'PERS-012', 'Ust. Baidhowi', '5. pengurus daerah (petugas)', 'baidhowi.daerah', '12345678', '081234567894'],
       ];
 
       sampleRows.forEach((r) => {
@@ -346,9 +367,17 @@ export const AccountsView: React.FC<AccountsViewProps> = ({
         let roleStr = '';
         let username = '';
         let password = '';
+        let phone = '';
 
         const colCount = row.cellCount;
-        if (colCount >= 6) {
+        if (colCount >= 7) {
+          idPers = getCellStr(2);
+          name = getCellStr(3);
+          roleStr = getCellStr(4);
+          username = getCellStr(5);
+          password = getCellStr(6);
+          phone = getCellStr(7);
+        } else if (colCount === 6) {
           idPers = getCellStr(2);
           name = getCellStr(3);
           roleStr = getCellStr(4);
@@ -366,6 +395,7 @@ export const AccountsView: React.FC<AccountsViewProps> = ({
           roleStr = getCellStr(3) || getCellStr(4);
           username = getCellStr(4) || getCellStr(5);
           password = getCellStr(5) || getCellStr(6);
+          phone = getCellStr(7);
         }
 
         if (!name || name.toLowerCase().includes('nama lengkap') || name.toLowerCase().includes('contoh')) {
@@ -407,6 +437,7 @@ export const AccountsView: React.FC<AccountsViewProps> = ({
           accountType: roleOption.id,
           category: roleOption.category,
           username: username.toLowerCase().replace(/\s+/g, '.'),
+          phone: phone.trim(),
           defaultPin: password,
           avatarBg:
             roleOption.id === 'panitia'
@@ -498,6 +529,7 @@ export const AccountsView: React.FC<AccountsViewProps> = ({
         name: item.name,
         username: item.username,
         role: item.role,
+        phone: item.phone || '',
         accountType: item.accountType,
         category: item.category,
         badge: item.roleOption.badge,
@@ -571,6 +603,7 @@ export const AccountsView: React.FC<AccountsViewProps> = ({
         { header: 'ID PERSONALIA', key: 'idPersonalia', width: 18 },
         { header: 'NAMA PANITIA / PETUGAS', key: 'name', width: 34 },
         { header: 'JABATAN RESMI', key: 'role', width: 30 },
+        { header: 'NO. WHATSAPP (WA)', key: 'phone', width: 20 },
         { header: 'PILIHAN ROLE (5 PILIHAN)', key: 'roleOption', width: 28 },
         { header: 'HAK AKSES KATEGORI PENILAIAN', key: 'allowedCategories', width: 48 },
         { header: 'PASSWORD / PIN (> 6 ANGKA)', key: 'pin', width: 26 },
@@ -581,7 +614,7 @@ export const AccountsView: React.FC<AccountsViewProps> = ({
       // Title Row 1
       sheet.spliceRows(1, 0, []);
       sheet.spliceRows(1, 0, []);
-      sheet.mergeCells('A1:I1');
+      sheet.mergeCells('A1:J1');
       const titleCell = sheet.getCell('A1');
       titleCell.value = 'DAFTAR REKAPITULASI RESMI AKUN PANITIA & PETUGAS PENILAIAN';
       titleCell.font = { name: 'Calibri', size: 13, bold: true, color: { argb: 'FFFFFFFF' } };
@@ -594,9 +627,9 @@ export const AccountsView: React.FC<AccountsViewProps> = ({
       sheet.getRow(1).height = 28;
 
       // Subtitle Row 2
-      sheet.mergeCells('A2:I2');
+      sheet.mergeCells('A2:J2');
       const subCell = sheet.getCell('A2');
-      subCell.value = `Milad & Ikhtibar Pondok Pesantren Sidogiri • Format: ID Personalia, Nama, Jabatan, Role (5 Pilihan), Password (> 6 Angka) • Total Akun: ${accounts.length}`;
+      subCell.value = `Milad & Ikhtibar Pondok Pesantren Sidogiri • Format: ID Personalia, Nama, Jabatan, No. WA, Role (5 Pilihan), Password (> 6 Angka) • Total Akun: ${accounts.length}`;
       subCell.font = { name: 'Calibri', size: 10, italic: true, color: { argb: 'FFFFFFFF' } };
       subCell.alignment = { horizontal: 'center', vertical: 'middle' };
       subCell.fill = {
@@ -637,6 +670,7 @@ export const AccountsView: React.FC<AccountsViewProps> = ({
           idPersonalia: acc.idPersonalia || `PERS-${String(index + 1).padStart(3, '0')}`,
           name: acc.name,
           role: acc.role,
+          phone: acc.phone || '-',
           roleOption: roleOpt.label,
           allowedCategories: roleOpt.categoryNames.join(', '),
           pin: acc.defaultPin || '12345678',
@@ -689,6 +723,21 @@ export const AccountsView: React.FC<AccountsViewProps> = ({
     }
   };
 
+  const handleSaveInlineWa = async (acc: CommitteeAccount) => {
+    const cleaned = inlineWaValue.trim();
+    setSavingInlineWaId(acc.id);
+    try {
+      await onUpdateAccount({ ...acc, phone: cleaned });
+      setInlineWaEditId(null);
+      setSuccessMsg(`Nomor WA untuk akun ${acc.name} berhasil disimpan!`);
+    } catch (err) {
+      console.error('Failed to update WA number:', err);
+      setErrorMsg('Gagal menyimpan Nomor WA. Silakan coba lagi.');
+    } finally {
+      setSavingInlineWaId(null);
+    }
+  };
+
   const handleOpenAddModal = () => {
     setEditingAcc(null);
     const defaultOpt = ACCOUNT_ROLE_OPTIONS[1]; // 2. Madrasah (petugas)
@@ -697,6 +746,7 @@ export const AccountsView: React.FC<AccountsViewProps> = ({
       name: '',
       username: '',
       role: 'PETUGAS MADRASAH & PENILAIAN',
+      phone: '',
       accountType: 'madrasah',
       category: 'petugas',
       badge: defaultOpt.badge,
@@ -716,6 +766,7 @@ export const AccountsView: React.FC<AccountsViewProps> = ({
       name: acc.name,
       username: acc.username || '',
       role: acc.role,
+      phone: acc.phone || '',
       accountType: resolved.id,
       category: acc.category,
       badge: acc.badge || resolved.badge,
@@ -798,6 +849,8 @@ export const AccountsView: React.FC<AccountsViewProps> = ({
     setIsSubmitting(true);
     setErrorMsg(null);
 
+    const trimmedPhone = formData.phone.trim();
+
     try {
       if (editingAcc) {
         const updatedAccData: CommitteeAccount = {
@@ -806,6 +859,7 @@ export const AccountsView: React.FC<AccountsViewProps> = ({
           name: trimmedName,
           username: trimmedUsername,
           role: trimmedRole,
+          phone: trimmedPhone,
           accountType: resolvedRole.id,
           category: resolvedRole.category,
           badge: resolvedRole.badge,
@@ -826,6 +880,7 @@ export const AccountsView: React.FC<AccountsViewProps> = ({
           name: trimmedName,
           username: trimmedUsername,
           role: trimmedRole,
+          phone: trimmedPhone,
           accountType: resolvedRole.id,
           category: resolvedRole.category,
           badge: resolvedRole.badge,
@@ -845,6 +900,7 @@ export const AccountsView: React.FC<AccountsViewProps> = ({
           name: newAccData.name,
           username: trimmedUsername,
           role: newAccData.role,
+          phone: newAccData.phone,
           accountType: resolvedRole.id,
           category: newAccData.category,
           defaultPin: newAccData.defaultPin,
@@ -1051,6 +1107,14 @@ export const AccountsView: React.FC<AccountsViewProps> = ({
                 {addedAccountToast.defaultPin}
               </span>
             </div>
+            {addedAccountToast.phone && (
+              <div className="flex items-center justify-between">
+                <span className="text-[10px] uppercase font-bold text-slate-400">No. WhatsApp:</span>
+                <span className="font-mono font-bold text-emerald-300">
+                  {addedAccountToast.phone}
+                </span>
+              </div>
+            )}
             <div className="text-[10px] text-emerald-400 font-bold bg-emerald-950/50 p-1.5 rounded border border-emerald-800/60 text-center flex items-center justify-center space-x-1">
               <CheckCircle2 className="w-3 h-3 text-emerald-400" />
               <span>Otomatis tersinkron & aktif untuk login!</span>
@@ -1187,20 +1251,203 @@ export const AccountsView: React.FC<AccountsViewProps> = ({
           })}
         </div>
 
-        {/* Search Input */}
-        <div className="relative w-full lg:w-72">
-          <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-3" />
-          <input
-            type="text"
-            placeholder="Cari ID, nama atau jabatan..."
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            className="w-full pl-10 pr-4 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-800 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-emerald-500"
-          />
+        {/* Search Input & View Mode Toggle */}
+        <div className="flex items-center gap-2 w-full lg:w-auto">
+          <div className="relative flex-1 lg:w-64">
+            <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-3" />
+            <input
+              type="text"
+              placeholder="Cari ID, nama, jabatan, atau No. WA..."
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              className="w-full pl-10 pr-4 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-800 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-emerald-500"
+            />
+          </div>
+
+          <div className="flex items-center p-1 bg-slate-100 rounded-xl border border-slate-200 shrink-0">
+            <button
+              type="button"
+              onClick={() => setViewMode('cards')}
+              className={`px-2.5 py-1.5 rounded-lg text-[11px] font-bold flex items-center space-x-1 transition cursor-pointer ${
+                viewMode === 'cards' ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-600 hover:text-slate-900'
+              }`}
+              title="Tampilan Kartu"
+            >
+              <LayoutGrid className="w-3.5 h-3.5" />
+              <span className="hidden sm:inline">Kartu</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setViewMode('table')}
+              className={`px-2.5 py-1.5 rounded-lg text-[11px] font-bold flex items-center space-x-1 transition cursor-pointer ${
+                viewMode === 'table' ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-600 hover:text-slate-900'
+              }`}
+              title="Tampilan Tabel (Kolom No. WA)"
+            >
+              <TableIcon className="w-3.5 h-3.5" />
+              <span className="hidden sm:inline">Tabel</span>
+            </button>
+          </div>
         </div>
       </div>
 
+      {/* Account Table View (Kolom Nomor WA Terstruktur) */}
+      {viewMode === 'table' && filteredAccounts.length > 0 && (
+        <div className="bg-white rounded-2xl border border-slate-200/80 shadow-sm overflow-hidden">
+          <div className="overflow-x-auto">
+            <table className="w-full text-left text-xs border-collapse">
+              <thead>
+                <tr className="bg-slate-50 text-slate-700 font-black uppercase tracking-wider text-[10px] border-b border-slate-200">
+                  <th className="py-3 px-4 w-10 text-center">No</th>
+                  <th className="py-3 px-4">ID &amp; Nama Akun</th>
+                  <th className="py-3 px-4">Role / Jabatan</th>
+                  <th className="py-3 px-4">Nomor WhatsApp (WA)</th>
+                  <th className="py-3 px-4">Password</th>
+                  <th className="py-3 px-4 text-center">Status</th>
+                  <th className="py-3 px-4 text-right">Aksi</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {filteredAccounts.map((acc, idx) => {
+                  const roleOpt = getRoleOptionById(acc.accountType || (acc.category === 'admin' ? 'panitia' : 'madrasah'));
+                  const isAdminAcc = roleOpt.category === 'admin';
+                  const userPresence = presenceMap[acc.id] || presenceMap[acc.name.toLowerCase().trim()];
+                  const isOnline = userPresence?.status === 'online';
+                  const isEditingWa = inlineWaEditId === acc.id;
+                  const waNormalized = normalizeWhatsAppNumber(acc.phone);
+
+                  return (
+                    <tr key={acc.id} className="hover:bg-slate-50/70 transition">
+                      <td className="py-3 px-4 text-center font-mono text-slate-400">{idx + 1}</td>
+                      <td className="py-3 px-4">
+                        <div className="flex items-center space-x-2.5">
+                          <div className={`w-8 h-8 rounded-xl flex items-center justify-center text-xs shrink-0 ${acc.avatarBg || (isAdminAcc ? 'bg-[#00a65a] text-white font-bold' : 'bg-sky-500 text-white font-bold')}`}>
+                            {acc.name.charAt(0)}
+                          </div>
+                          <div>
+                            <p className="font-extrabold text-slate-900">{acc.name}</p>
+                            <div className="flex items-center gap-1.5 mt-0.5">
+                              <span className="font-mono text-[10px] font-bold text-emerald-800 bg-emerald-50 px-1.5 rounded border border-emerald-200">
+                                {acc.idPersonalia || acc.id}
+                              </span>
+                              {acc.username && (
+                                <span className="font-mono text-[10px] text-slate-500">@{acc.username}</span>
+                              )}
+                            </div>
+                          </div>
+                        </div>
+                      </td>
+                      <td className="py-3 px-4">
+                        <span className={`inline-block px-2 py-0.5 rounded-full text-[10px] font-black uppercase border ${
+                          isAdminAcc ? 'bg-emerald-50 text-emerald-800 border-emerald-200' : 'bg-sky-50 text-sky-800 border-sky-200'
+                        }`}>
+                          {roleOpt.label}
+                        </span>
+                        <p className="text-[11px] text-slate-500 mt-0.5">{acc.role}</p>
+                      </td>
+                      <td className="py-3 px-4 min-w-[210px]">
+                        {isEditingWa ? (
+                          <div className="flex items-center space-x-1.5">
+                            <input
+                              type="tel"
+                              autoFocus
+                              placeholder="081234567890"
+                              value={inlineWaValue}
+                              onChange={(e) => setInlineWaValue(e.target.value)}
+                              onKeyDown={(e) => {
+                                if (e.key === 'Enter') {
+                                  e.preventDefault();
+                                  handleSaveInlineWa(acc);
+                                } else if (e.key === 'Escape') {
+                                  setInlineWaEditId(null);
+                                }
+                              }}
+                              className="w-32 px-2.5 py-1.5 bg-white border border-emerald-400 rounded-lg font-mono text-xs font-bold text-slate-900 focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                            />
+                            <button
+                              type="button"
+                              onClick={() => handleSaveInlineWa(acc)}
+                              disabled={savingInlineWaId === acc.id}
+                              className="px-2 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-[10px] font-bold cursor-pointer disabled:opacity-50"
+                            >
+                              {savingInlineWaId === acc.id ? '...' : 'Simpan'}
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setInlineWaEditId(null)}
+                              className="p-1.5 text-slate-400 hover:text-slate-700 cursor-pointer"
+                            >
+                              <X className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
+                        ) : (
+                          <div className="flex items-center space-x-2">
+                            {acc.phone ? (
+                              <span className={`inline-flex items-center space-x-1 font-mono text-[11px] font-bold px-2 py-1 rounded-lg border ${
+                                waNormalized
+                                  ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
+                                  : 'bg-amber-50 text-amber-800 border-amber-200'
+                              }`}>
+                                <Phone className="w-3 h-3" />
+                                <span>{acc.phone}</span>
+                              </span>
+                            ) : (
+                              <span className="text-[11px] text-amber-700 bg-amber-50 border border-amber-200 px-2 py-0.5 rounded-lg font-semibold">
+                                Belum diisi
+                              </span>
+                            )}
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setInlineWaEditId(acc.id);
+                                setInlineWaValue(acc.phone || '');
+                              }}
+                              className="px-2 py-1 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg text-[10px] font-bold transition cursor-pointer"
+                              title="Isi atau ubah Nomor WA"
+                            >
+                              {acc.phone ? 'Ubah' : '+ Isi WA'}
+                            </button>
+                          </div>
+                        )}
+                      </td>
+                      <td className="py-3 px-4 font-mono font-bold text-slate-700">{acc.defaultPin || '12345678'}</td>
+                      <td className="py-3 px-4 text-center">
+                        {isOnline ? (
+                          <span className="text-[10px] font-black text-emerald-700 bg-emerald-50 border border-emerald-300 px-2 py-0.5 rounded-full">ONLINE</span>
+                        ) : (
+                          <span className="text-[10px] font-bold text-slate-500 bg-slate-100 border border-slate-200 px-2 py-0.5 rounded-full">OFFLINE</span>
+                        )}
+                      </td>
+                      <td className="py-3 px-4 text-right whitespace-nowrap">
+                        <div className="inline-flex items-center space-x-1.5">
+                          <button
+                            onClick={() => handleOpenEditModal(acc)}
+                            className="p-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg transition cursor-pointer"
+                            title="Edit Akun"
+                          >
+                            <Edit className="w-3.5 h-3.5" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setAccountToDelete(acc)}
+                            className="p-1.5 bg-rose-50 hover:bg-rose-100 text-rose-600 rounded-lg transition cursor-pointer"
+                            title="Hapus Akun"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+
       {/* Account Cards Grid */}
+      {viewMode === 'cards' && (
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
         {filteredAccounts.map((acc) => {
           const roleOpt = getRoleOptionById(acc.accountType || (acc.category === 'admin' ? 'panitia' : 'madrasah'));
@@ -1212,6 +1459,8 @@ export const AccountsView: React.FC<AccountsViewProps> = ({
               currentUser.id === acc.id);
           const userPresence = presenceMap[acc.id] || presenceMap[acc.name.toLowerCase().trim()];
           const isOnline = userPresence?.status === 'online';
+          const isEditingCardWa = inlineWaEditId === acc.id;
+          const waNormalized = normalizeWhatsAppNumber(acc.phone);
 
           return (
             <div
@@ -1289,6 +1538,87 @@ export const AccountsView: React.FC<AccountsViewProps> = ({
                   </div>
                 </div>
 
+                {/* Kolom Nomor WhatsApp (WA) Akun */}
+                <div className={`mt-3 p-2.5 rounded-xl border text-xs ${
+                  waNormalized
+                    ? 'bg-emerald-50/70 border-emerald-200'
+                    : !isAdminAcc
+                    ? 'bg-amber-50/70 border-amber-200'
+                    : 'bg-slate-50 border-slate-200/80'
+                }`}>
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-extrabold text-slate-700 uppercase tracking-wider text-[9.5px] flex items-center space-x-1">
+                      <Phone className={`w-3 h-3 ${waNormalized ? 'text-emerald-600' : 'text-amber-600'}`} />
+                      <span>Nomor WhatsApp (WA)</span>
+                    </span>
+                    {!isEditingCardWa && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setInlineWaEditId(acc.id);
+                          setInlineWaValue(acc.phone || '');
+                        }}
+                        className="text-[10px] font-bold text-[#8a7c4c] hover:text-[#675c37] underline cursor-pointer"
+                      >
+                        {acc.phone ? 'Ubah WA' : '+ Isi No. WA'}
+                      </button>
+                    )}
+                  </div>
+
+                  {isEditingCardWa ? (
+                    <div className="mt-1.5 flex items-center space-x-1.5">
+                      <input
+                        type="tel"
+                        autoFocus
+                        placeholder="Contoh: 081234567890"
+                        value={inlineWaValue}
+                        onChange={(e) => setInlineWaValue(e.target.value)}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter') {
+                            e.preventDefault();
+                            handleSaveInlineWa(acc);
+                          } else if (e.key === 'Escape') {
+                            setInlineWaEditId(null);
+                          }
+                        }}
+                        className="flex-1 min-w-0 px-2.5 py-1.5 bg-white border border-emerald-400 rounded-lg font-mono text-xs font-bold text-slate-900 focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => handleSaveInlineWa(acc)}
+                        disabled={savingInlineWaId === acc.id}
+                        className="px-2.5 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-[10px] font-extrabold cursor-pointer disabled:opacity-50"
+                      >
+                        {savingInlineWaId === acc.id ? '...' : 'Simpan'}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setInlineWaEditId(null)}
+                        className="p-1.5 bg-white border border-slate-200 rounded-lg text-slate-500 hover:text-slate-700 cursor-pointer"
+                      >
+                        <X className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  ) : (
+                    <div className="mt-1 flex items-center justify-between gap-2">
+                      {acc.phone ? (
+                        <span className="font-mono font-extrabold text-emerald-900 text-xs">
+                          {acc.phone}
+                        </span>
+                      ) : (
+                        <span className="text-[11px] font-semibold text-amber-800">
+                          Belum ada nomor WA
+                        </span>
+                      )}
+                      {waNormalized && (
+                        <span className="text-[9.5px] font-bold text-emerald-700 bg-white px-2 py-0.5 rounded-md border border-emerald-200">
+                          Siap Ingatkan WA
+                        </span>
+                      )}
+                    </div>
+                  )}
+                </div>
+
                 {/* Hak Akses Kategori Penilaian Sesuai Role Akun */}
                 <div className="mt-3 p-2.5 rounded-xl bg-slate-50 border border-slate-200/80 text-[10.5px]">
                   <span className="font-bold text-slate-600 block uppercase tracking-wider text-[9.5px] mb-1">
@@ -1350,6 +1680,7 @@ export const AccountsView: React.FC<AccountsViewProps> = ({
           );
         })}
       </div>
+      )}
 
       {filteredAccounts.length === 0 && (
         <div className="bg-white rounded-3xl border border-slate-200 p-12 text-center space-y-3">
@@ -1700,6 +2031,31 @@ export const AccountsView: React.FC<AccountsViewProps> = ({
                 />
               </div>
 
+              {/* Nomor WhatsApp (WA) */}
+              <div>
+                <div className="flex items-center justify-between mb-1">
+                  <label className="font-extrabold text-slate-700">
+                    Nomor WhatsApp (WA):
+                  </label>
+                  <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800">
+                    Terhubung ke Ingatkan WA
+                  </span>
+                </div>
+                <div className="relative">
+                  <Phone className="w-4 h-4 text-emerald-600 absolute left-3.5 top-3" />
+                  <input
+                    type="tel"
+                    placeholder="Contoh: 081234567890 atau 6281234567890"
+                    value={formData.phone}
+                    onChange={(e) => setFormData({ ...formData, phone: e.target.value })}
+                    className="w-full pl-10 pr-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-slate-900 font-mono font-bold focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                  />
+                </div>
+                <p className="text-[10px] text-slate-500 mt-1">
+                  Nomor WA ini otomatis tersambung saat tombol <strong>Ingatkan WA</strong> diklik di menu Laporan Pengisian.
+                </p>
+              </div>
+
               {/* Password / PIN Lebih Dari 6 Angka */}
               <div>
                 <div className="flex items-center justify-between mb-1">
@@ -1879,7 +2235,7 @@ export const AccountsView: React.FC<AccountsViewProps> = ({
                         </span>
                       </div>
                       <p className="text-[11px] text-[#7c7b77] leading-relaxed">
-                        Kolom: <strong>1. ID Personalia</strong> • <strong>2. Nama Lengkap</strong> • <strong>3. Pilihan Role (Panitia / Madrasah / Alumni / Pengurus Instansi / Pengurus Daerah)</strong> • <strong>4. Username</strong> • <strong>5. Password (&gt; 6 Angka)</strong>
+                        Kolom: <strong>1. ID Personalia</strong> • <strong>2. Nama Lengkap</strong> • <strong>3. Pilihan Role</strong> • <strong>4. Username</strong> • <strong>5. Password (&gt; 6 Angka)</strong> • <strong>6. No. WhatsApp (WA)</strong>
                       </p>
                     </div>
                     <button
@@ -1959,6 +2315,7 @@ export const AccountsView: React.FC<AccountsViewProps> = ({
                               <th className="py-2 px-2.5">Nama Lengkap</th>
                               <th className="py-2 px-2.5">Pilihan Role</th>
                               <th className="py-2 px-2.5">Username</th>
+                              <th className="py-2 px-2.5">No. WA</th>
                               <th className="py-2 px-2.5">Password</th>
                               <th className="py-2 px-2.5 text-right">Status</th>
                             </tr>
@@ -1990,6 +2347,7 @@ export const AccountsView: React.FC<AccountsViewProps> = ({
                                   </span>
                                 </td>
                                 <td className="py-2 px-2.5 text-slate-700">{item.username}</td>
+                                <td className="py-2 px-2.5 text-emerald-700">{item.phone || '-'}</td>
                                 <td className="py-2 px-2.5 text-slate-700">{item.defaultPin}</td>
                                 <td className="py-2 px-2.5 text-right font-sans">
                                   {item.isExisting ? (

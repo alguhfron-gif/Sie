@@ -77,6 +77,7 @@ export const LoginView: React.FC<LoginViewProps> = ({ onLoginSuccess, accounts }
       accountType: resolvedRoleOption.id,
       authType: 'committee',
       email: `${foundMember.name.toLowerCase().replace(/[^a-z0-9]/g, '')}@penganugerahan.id`,
+      phone: foundMember.phone || '',
       loginTime: new Date().toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' }),
     };
 

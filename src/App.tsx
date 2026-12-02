@@ -941,6 +941,7 @@ export default function App() {
         role: `${updatedAcc.role} (${roleOpt.name.toUpperCase()})`,
         category: updatedAcc.category,
         accountType: roleOpt.id,
+        phone: updatedAcc.phone,
       };
       setCurrentUser(updatedSession);
       try {
@@ -1162,6 +1163,7 @@ export default function App() {
                   categories={categories}
                   currentUser={currentUser}
                   setActiveTab={handleTabChange}
+                  onUpdateAccount={handleUpdateAccount}
                 />
               </ViewErrorBoundary>
             )}
@@ -1186,6 +1188,7 @@ export default function App() {
                       category: acc.category,
                       accountType: roleOpt.id,
                       email: `${acc.name.toLowerCase().replace(/[^a-z]/g, '')}@penganugerahan.id`,
+                      phone: acc.phone || '',
                       loginTime: new Date().toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' }),
                     };
                     handleLoginSuccess(session);

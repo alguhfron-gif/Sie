@@ -197,6 +197,7 @@ export interface CommitteeAccount {
   username?: string; // Username akun untuk login mandiri
   name: string;
   role: string; // Jabatan resmi
+  phone?: string; // Nomor WhatsApp aktif (terhubung ke tombol Ingatkan WA)
   category: 'admin' | 'petugas';
   accountType?: AccountRoleType; // 5 Pilihan: panitia | madrasah | alumni | pengurus_instansi | pengurus_daerah
   defaultPin: string; // Password / PIN lebih dari 6 angka
