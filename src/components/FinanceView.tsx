@@ -1023,11 +1023,14 @@ export const FinanceView: React.FC<FinanceViewProps> = ({
       'Keterangan Tambahan',
     ];
 
-    const rows = transactions.map((t) => [
-      t.date,
-      t.receiptNumber || '-',
-      t.posCode || '-',
-      t.programName || t.title,
+    const rows = transactions
+      .slice()
+      .sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime())
+      .map((t) => [
+        formatLpjDateIndo(t.date),
+        t.receiptNumber || '-',
+        t.posCode || '-',
+        t.programName || t.title,
       t.category,
       t.type === 'pemasukan' ? 'Pemasukan (+)' : 'Pengeluaran (-)',
       t.qty !== undefined ? t.qty : '-',
@@ -1119,6 +1122,81 @@ export const FinanceView: React.FC<FinanceViewProps> = ({
     });
   };
 
+  // Helper format tanggal Indonesia untuk Laporan LPJ (PDF, Excel, & Pratinjau Cetak)
+  const formatLpjDateIndo = (raw?: string): string => {
+    if (!raw || typeof raw !== 'string') return '-';
+    const trimmed = raw.trim();
+    if (!trimmed) return '-';
+    const isoMatch = trimmed.match(/^(\d{4})-(\d{2})-(\d{2})/);
+    if (isoMatch) {
+      const y = Number(isoMatch[1]);
+      const m = Number(isoMatch[2]) - 1;
+      const d = Number(isoMatch[3]);
+      const dt = new Date(y, m, d);
+      if (!Number.isNaN(dt.getTime())) {
+        return dt.toLocaleDateString('id-ID', { day: '2-digit', month: 'short', year: 'numeric' });
+      }
+    }
+    const parsed = new Date(trimmed);
+    if (!Number.isNaN(parsed.getTime())) {
+      return parsed.toLocaleDateString('id-ID', { day: '2-digit', month: 'short', year: 'numeric' });
+    }
+    return trimmed;
+  };
+
+  const getLpjDateMetadata = () => {
+    const now = new Date();
+    const reportDateLong = now.toLocaleDateString('id-ID', {
+      day: 'numeric',
+      month: 'long',
+      year: 'numeric',
+    });
+    const reportTimeStr = now.toLocaleTimeString('id-ID', {
+      hour: '2-digit',
+      minute: '2-digit',
+    });
+
+    const validDates = transactions
+      .map((t) => ({ raw: t.date, ts: new Date(t.date).getTime() }))
+      .filter((d) => d.raw && !Number.isNaN(d.ts))
+      .sort((a, b) => a.ts - b.ts);
+
+    let periodRangeLabel = '-';
+    if (validDates.length === 1) {
+      periodRangeLabel = formatLpjDateIndo(validDates[0].raw);
+    } else if (validDates.length > 1) {
+      const firstStr = formatLpjDateIndo(validDates[0].raw);
+      const lastStr = formatLpjDateIndo(validDates[validDates.length - 1].raw);
+      periodRangeLabel = firstStr === lastStr ? firstStr : `${firstStr} s.d. ${lastStr}`;
+    }
+
+    return { reportDateLong, reportTimeStr, periodRangeLabel };
+  };
+
+  const getRapbLatestDate = (item: RapbItem): string => {
+    const matching = transactions
+      .filter((t) => {
+        if (t.type !== 'pengeluaran') return false;
+        if (t.posCode && item.posCode && t.posCode.trim().toUpperCase() === item.posCode.trim().toUpperCase()) {
+          return true;
+        }
+        if (
+          t.programName &&
+          item.programName &&
+          t.programName.trim().toLowerCase() === item.programName.trim().toLowerCase() &&
+          normalizeCategory(t.category) === normalizeCategory(item.category)
+        ) {
+          return true;
+        }
+        return false;
+      })
+      .map((t) => ({ raw: t.date, ts: new Date(t.date).getTime() }))
+      .filter((d) => d.raw && !Number.isNaN(d.ts))
+      .sort((a, b) => b.ts - a.ts);
+
+    return matching.length > 0 ? formatLpjDateIndo(matching[0].raw) : '-';
+  };
+
   // Unduh Berkas Dokumen PDF Resmi (.pdf) secara langsung tanpa ketergantungan DOM / Canvas
   const handleDownloadLpjPdf = async () => {
     try {
@@ -1128,6 +1206,8 @@ export const FinanceView: React.FC<FinanceViewProps> = ({
         title: 'Menyiapkan File PDF...',
         message: 'Sedang menyusun berkas PDF resmi & memuat lampiran foto nota. Mohon tunggu...',
       });
+
+      const { reportDateLong, reportTimeStr, periodRangeLabel } = getLpjDateMetadata();
 
       const doc = new jsPDF({
         orientation: 'portrait',
@@ -1163,14 +1243,25 @@ export const FinanceView: React.FC<FinanceViewProps> = ({
       currentY += 1.2;
       doc.setLineWidth(0.3);
       doc.line(14, currentY, pageWidth - 14, currentY);
-      currentY += 7;
+      currentY += 6.5;
 
-      // 2. JUDUL DOKUMEN
+      // 2. JUDUL DOKUMEN & TANGGAL LAPORAN
       doc.setFontSize(11);
       doc.setFont('helvetica', 'bold');
       doc.setTextColor(0, 0, 0);
       doc.text('LAPORAN PERTANGGUNGJAWABAN (LPJ) REALITA & PENGELUARAN SIE PENGANUGRAHAN', pageWidth / 2, currentY, { align: 'center' });
-      currentY += 6;
+      currentY += 4.5;
+
+      doc.setFontSize(8.5);
+      doc.setFont('helvetica', 'normal');
+      doc.setTextColor(90, 86, 78);
+      doc.text(
+        `Tanggal Laporan: Pasuruan, ${reportDateLong} (${reportTimeStr})  •  Periode Transaksi: ${periodRangeLabel}`,
+        pageWidth / 2,
+        currentY,
+        { align: 'center' }
+      );
+      currentY += 5.5;
 
       // 3. RINGKASAN METRIK KEUANGAN (Summary Box)
       autoTable(doc, {
@@ -1178,6 +1269,7 @@ export const FinanceView: React.FC<FinanceViewProps> = ({
         margin: { left: 14, right: 14 },
         head: [['RINGKASAN METRIK ANGGARAN & SALDO', '', '', '']],
         body: [
+          ['Tanggal Laporan', `Pasuruan, ${reportDateLong}`, 'Periode Transaksi', periodRangeLabel],
           ['Total RAPB', formatIDR(totalPaguRapb), 'Total Penerimaan Anggaran', formatIDR(totalPemasukan)],
           ['Total Penggunaan Anggaran', formatIDR(totalPengeluaran), 'Sisa Anggaran', formatIDR(saldoSisa)],
           ['Sisa Anggaran Pembelanjaan', formatIDR(totalSisaRapb), 'Persentase Serapan', `${totalRapbPenyerapan.toFixed(1)}%`],
@@ -1186,9 +1278,9 @@ export const FinanceView: React.FC<FinanceViewProps> = ({
         styles: { fontSize: 8, cellPadding: 2, textColor: [36, 33, 28] },
         headStyles: { fillColor: [138, 124, 76], textColor: [255, 255, 255], fontStyle: 'bold', halign: 'center' },
         columnStyles: {
-          0: { fontStyle: 'bold', cellWidth: 50 },
+          0: { fontStyle: 'bold', cellWidth: 48 },
           1: { halign: 'right', fontStyle: 'bold' },
-          2: { fontStyle: 'bold', cellWidth: 50 },
+          2: { fontStyle: 'bold', cellWidth: 48 },
           3: { halign: 'right', fontStyle: 'bold' },
         },
       });
@@ -1346,7 +1438,7 @@ export const FinanceView: React.FC<FinanceViewProps> = ({
         ? [['-', '-', '-', 'Belum ada data pencairan anggaran', '-', formatIDR(0)]]
         : pencairanList.map((t, idx) => [
             `Pencairan #${idx + 1}`,
-            t.date,
+            formatLpjDateIndo(t.date),
             t.receiptNumber || '-',
             t.title,
             t.recipient || '-',
@@ -1401,10 +1493,13 @@ export const FinanceView: React.FC<FinanceViewProps> = ({
       doc.text('IV. Rincian Buku Kas Transaksi Pengeluaran & Pembelanjaan', 14, currentY);
       currentY += 3;
 
-      const pengeluaranList = transactions.filter((t) => t.type === 'pengeluaran');
+      const pengeluaranList = transactions
+        .filter((t) => t.type === 'pengeluaran')
+        .slice()
+        .sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime());
       const pengeluaranRows: any[] = pengeluaranList.map((t, idx) => [
         idx + 1,
-        t.date,
+        formatLpjDateIndo(t.date),
         t.receiptNumber || '-',
         t.posCode || '-',
         t.title,
@@ -1461,13 +1556,12 @@ export const FinanceView: React.FC<FinanceViewProps> = ({
       // 7. TANDA TANGAN PENGESAHAN PANITIA
       const leftColX = 35;
       const rightColX = pageWidth - 65;
-      const todayStr = new Date().toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' });
 
       doc.setFontSize(8);
       doc.setFont('helvetica', 'normal');
       doc.setTextColor(100, 100, 100);
-      doc.text(`Pasuruan, ${todayStr}`, leftColX, currentY, { align: 'center' });
-      doc.text('Sie Penganugerahan Milad Sidogiri', rightColX, currentY, { align: 'center' });
+      doc.text(`Pasuruan, ${reportDateLong}`, leftColX, currentY, { align: 'center' });
+      doc.text(`Pasuruan, ${reportDateLong}`, rightColX, currentY, { align: 'center' });
       currentY += 4;
 
       doc.setFont('helvetica', 'bold');
@@ -1511,7 +1605,7 @@ export const FinanceView: React.FC<FinanceViewProps> = ({
         doc.setFont('helvetica', 'normal');
         doc.setTextColor(100, 100, 100);
         doc.text(
-          'Dokumentasi Asli Kwitansi Pembelanjaan Logistik & Operasional Sie Penganugerahan',
+          `Dokumentasi Asli Kwitansi Pembelanjaan Sie Penganugerahan • Tanggal Laporan: ${reportDateLong}`,
           pageWidth / 2,
           lampiranY,
           { align: 'center' }
@@ -1553,7 +1647,7 @@ export const FinanceView: React.FC<FinanceViewProps> = ({
           doc.setFontSize(8.5);
           doc.setFont('helvetica', 'bold');
           doc.setTextColor(138, 124, 76);
-          doc.text(`Lampiran #${i + 1} • ${trx.receiptNumber || 'NOTA'}`, cardX + 4, cardY + 5.5);
+          doc.text(`Lampiran #${i + 1} • ${trx.receiptNumber || 'NOTA'} • ${formatLpjDateIndo(trx.date)}`, cardX + 4, cardY + 5.5);
 
           doc.setFontSize(9);
           doc.setTextColor(190, 18, 60);
@@ -1562,7 +1656,7 @@ export const FinanceView: React.FC<FinanceViewProps> = ({
           doc.setFontSize(7.5);
           doc.setFont('helvetica', 'normal');
           doc.setTextColor(51, 65, 85);
-          const subInfo = `Uraian: ${trx.title}  |  Tanggal: ${trx.date}  |  Pos: ${trx.posCode || '-'}  |  Penerima: ${trx.recipient || '-'}`;
+          const subInfo = `Uraian: ${trx.title}  |  Tanggal: ${formatLpjDateIndo(trx.date)}  |  Pos: ${trx.posCode || '-'}  |  Penerima: ${trx.recipient || '-'}`;
           doc.text(subInfo, cardX + 4, cardY + 10.5);
 
           // Image area
@@ -1652,7 +1746,7 @@ export const FinanceView: React.FC<FinanceViewProps> = ({
         doc.setFont('helvetica', 'normal');
         doc.setTextColor(140, 140, 140);
         doc.text(
-          `Laporan Pertanggungjawaban (LPJ) Sie Penganugerahan Milad Sidogiri • Halaman ${i} dari ${totalPages}`,
+          `Laporan Pertanggungjawaban (LPJ) Sie Penganugerahan Milad Sidogiri • Tanggal: ${reportDateLong} • Halaman ${i} dari ${totalPages}`,
           pageWidth / 2,
           pageHeight - 6,
           { align: 'center' }
@@ -1684,6 +1778,7 @@ export const FinanceView: React.FC<FinanceViewProps> = ({
   const handleExportLpjExcel = async () => {
     try {
       setIsExportingLpjExcel(true);
+      const { reportDateLong, reportTimeStr, periodRangeLabel } = getLpjDateMetadata();
       const workbook = new ExcelJS.Workbook();
       workbook.creator = 'Panitia Milad Sidogiri - Sie Penganugerahan';
       workbook.created = new Date();
@@ -1696,31 +1791,40 @@ export const FinanceView: React.FC<FinanceViewProps> = ({
       });
 
       // Judul Kop Resmi
-      sheet1.mergeCells('A1:M1');
+      sheet1.mergeCells('A1:N1');
       sheet1.getCell('A1').value = 'PONDOK PESANTREN SIDOGIRI';
       sheet1.getCell('A1').font = { bold: true, size: 14, color: { argb: 'FF24211C' } };
       sheet1.getCell('A1').alignment = { horizontal: 'center', vertical: 'middle' };
 
-      sheet1.mergeCells('A2:M2');
+      sheet1.mergeCells('A2:N2');
       sheet1.getCell('A2').value = 'PANITIA MILAD SIDOGIRI & IKHTIBAR MADRASAH MIFTAHUL ULUM';
       sheet1.getCell('A2').font = { bold: true, size: 11, color: { argb: 'FF8A7C4C' } };
       sheet1.getCell('A2').alignment = { horizontal: 'center', vertical: 'middle' };
 
-      sheet1.mergeCells('A3:M3');
+      sheet1.mergeCells('A3:N3');
       sheet1.getCell('A3').value = 'SEKSI PENGANUGERAHAN';
       sheet1.getCell('A3').font = { bold: true, size: 11, color: { argb: 'FF24211C' } };
       sheet1.getCell('A3').alignment = { horizontal: 'center', vertical: 'middle' };
 
-      sheet1.mergeCells('A4:M4');
+      sheet1.mergeCells('A4:N4');
       sheet1.getCell('A4').value = 'LAPORAN PERTANGGUNGJAWABAN (LPJ) REALITA & PENGELUARAN SIE PENGANUGRAHAN';
       sheet1.getCell('A4').font = { bold: true, size: 12, underline: true, color: { argb: 'FF000000' } };
       sheet1.getCell('A4').alignment = { horizontal: 'center', vertical: 'middle' };
+
+      sheet1.mergeCells('A5:N5');
+      sheet1.getCell('A5').value = `Tanggal Laporan: Pasuruan, ${reportDateLong} (${reportTimeStr})  |  Periode Transaksi: ${periodRangeLabel}`;
+      sheet1.getCell('A5').font = { italic: true, bold: true, size: 10, color: { argb: 'FF675C37' } };
+      sheet1.getCell('A5').alignment = { horizontal: 'center', vertical: 'middle' };
 
       sheet1.addRow([]);
 
       // Ringkasan Metrics
       const rowMetricsTitle = sheet1.addRow(['RINGKASAN ANGGARAN & SALDO']);
       rowMetricsTitle.getCell(1).font = { bold: true, size: 11, color: { argb: 'FF8A7C4C' } };
+
+      const rDate = sheet1.addRow(['Tanggal Laporan', `Pasuruan, ${reportDateLong}`, '', 'Periode Transaksi', periodRangeLabel]);
+      rDate.getCell(1).font = { bold: true };
+      rDate.getCell(4).font = { bold: true };
 
       const r1 = sheet1.addRow(['Total RAPB', totalPaguRapb, '', 'Total Penerimaan Anggaran', totalPemasukan]);
       r1.getCell(2).numFmt = '#,##0';
@@ -1753,6 +1857,7 @@ export const FinanceView: React.FC<FinanceViewProps> = ({
         'REALISASI (Rp)',
         'SISA ANGGARAN (Rp)',
         '% SERAP',
+        'TGL REALISASI TERAKHIR',
       ]);
       rapbHeaderRow.eachCell((cell) => {
         cell.fill = {
@@ -1788,6 +1893,7 @@ export const FinanceView: React.FC<FinanceViewProps> = ({
           item.spent,
           item.remaining,
           `${item.rawPercentage.toFixed(1)}%`,
+          getRapbLatestDate(item),
         ]);
 
         row.getCell(1).alignment = { horizontal: 'center' };
@@ -1801,6 +1907,7 @@ export const FinanceView: React.FC<FinanceViewProps> = ({
         row.getCell(11).numFmt = '#,##0';
         row.getCell(12).numFmt = '#,##0';
         row.getCell(13).alignment = { horizontal: 'center' };
+        row.getCell(14).alignment = { horizontal: 'center' };
 
         row.eachCell((cell) => {
           cell.border = {
@@ -1827,6 +1934,7 @@ export const FinanceView: React.FC<FinanceViewProps> = ({
         totalPengeluaran,
         totalSisaRapb,
         `${totalRapbPenyerapan.toFixed(1)}%`,
+        '',
       ]);
       totalRapbRow.eachCell((cell) => {
         cell.font = { bold: true };
@@ -1845,6 +1953,100 @@ export const FinanceView: React.FC<FinanceViewProps> = ({
       totalRapbRow.getCell(10).numFmt = '#,##0';
       totalRapbRow.getCell(11).numFmt = '#,##0';
       totalRapbRow.getCell(12).numFmt = '#,##0';
+
+      sheet1.addRow([]);
+
+      // Bagian II: Rekapitulasi 5 Kategori Akun Induk
+      const rowCatTitle = sheet1.addRow(['II. REKAPITULASI REALISASI PER KATEGORI AKUN (5 POS INDUK)']);
+      rowCatTitle.getCell(1).font = { bold: true, size: 11, color: { argb: 'FF24211C' } };
+
+      const catHeaderRow = sheet1.addRow([
+        'NO',
+        'KATEGORI AKUN INDUK',
+        'REALITA (Rp)',
+        'REALISASI (Rp)',
+        'SISA ANGGARAN (Rp)',
+        '% SERAP',
+        'STATUS',
+      ]);
+      catHeaderRow.eachCell((cell) => {
+        cell.fill = {
+          type: 'pattern',
+          pattern: 'solid',
+          fgColor: { argb: 'FF8A7C4C' },
+        };
+        cell.font = { bold: true, color: { argb: 'FFFFFFFF' }, size: 10 };
+        cell.alignment = { horizontal: 'center', vertical: 'middle' };
+        cell.border = {
+          top: { style: 'thin' },
+          bottom: { style: 'thin' },
+          left: { style: 'thin' },
+          right: { style: 'thin' },
+        };
+      });
+
+      categoryStats.forEach((cat) => {
+        const cRow = sheet1.addRow([
+          cat.number,
+          cat.category,
+          cat.pagu,
+          cat.spent,
+          cat.remaining,
+          `${cat.percentageUsed.toFixed(1)}%`,
+          cat.statusText,
+        ]);
+        cRow.getCell(1).alignment = { horizontal: 'center' };
+        cRow.getCell(3).numFmt = '#,##0';
+        cRow.getCell(4).numFmt = '#,##0';
+        cRow.getCell(5).numFmt = '#,##0';
+        cRow.getCell(6).alignment = { horizontal: 'center' };
+        cRow.getCell(7).alignment = { horizontal: 'center' };
+        cRow.eachCell((cell) => {
+          cell.border = {
+            top: { style: 'thin', color: { argb: 'FFD1D5DB' } },
+            bottom: { style: 'thin', color: { argb: 'FFD1D5DB' } },
+            left: { style: 'thin', color: { argb: 'FFD1D5DB' } },
+            right: { style: 'thin', color: { argb: 'FFD1D5DB' } },
+          };
+        });
+      });
+
+      const catTotalRow = sheet1.addRow([
+        '',
+        'TOTAL REKAPITULASI 5 KATEGORI',
+        totalCategoryPagu,
+        totalCategorySpent,
+        totalCategoryRemaining,
+        `${totalCategorySerap.toFixed(1)}%`,
+        '-',
+      ]);
+      catTotalRow.eachCell((cell) => {
+        cell.font = { bold: true };
+        cell.fill = {
+          type: 'pattern',
+          pattern: 'solid',
+          fgColor: { argb: 'FFF3F4F6' },
+        };
+        cell.border = {
+          top: { style: 'medium' },
+          bottom: { style: 'medium' },
+          left: { style: 'thin' },
+          right: { style: 'thin' },
+        };
+      });
+      catTotalRow.getCell(3).numFmt = '#,##0';
+      catTotalRow.getCell(4).numFmt = '#,##0';
+      catTotalRow.getCell(5).numFmt = '#,##0';
+
+      sheet1.addRow([]);
+      const s1DateRow = sheet1.addRow(['', `Pasuruan, ${reportDateLong}`, '', '', '', '', '', '', '', `Pasuruan, ${reportDateLong}`]);
+      s1DateRow.font = { italic: true, size: 10, color: { argb: 'FF57534E' } };
+      const s1RoleRow = sheet1.addRow(['', 'Ketua Sie Penganugerahan', '', '', '', '', '', '', '', 'Bendahara Sie Penganugerahan']);
+      s1RoleRow.font = { bold: true, size: 10 };
+      sheet1.addRow([]);
+      sheet1.addRow([]);
+      const s1SignRow = sheet1.addRow(['', 'Birril Walid', '', '', '', '', '', '', '', 'Moh Ali Ghufron']);
+      s1SignRow.font = { bold: true, underline: true, size: 10 };
 
       // Auto width sheet 1
       sheet1.columns.forEach((column) => {
@@ -1865,7 +2067,13 @@ export const FinanceView: React.FC<FinanceViewProps> = ({
         views: [{ showGridLines: true }],
       });
 
-      sheet2.addRow(['BUKU KAS PENGELUARAN & PEMBELANJAAN SIE PENGANUGERAHAN']).getCell(1).font = { bold: true, size: 12 };
+      sheet2.mergeCells('A1:M1');
+      sheet2.getCell('A1').value = 'BUKU KAS PENGELUARAN & PEMBELANJAAN SIE PENGANUGERAHAN';
+      sheet2.getCell('A1').font = { bold: true, size: 12, color: { argb: 'FF24211C' } };
+
+      sheet2.mergeCells('A2:M2');
+      sheet2.getCell('A2').value = `Tanggal Laporan: Pasuruan, ${reportDateLong} (${reportTimeStr})  |  Periode Transaksi: ${periodRangeLabel}`;
+      sheet2.getCell('A2').font = { italic: true, size: 10, color: { argb: 'FF675C37' } };
       sheet2.addRow([]);
 
       const trxHeaderRow = sheet2.addRow([
@@ -1899,11 +2107,14 @@ export const FinanceView: React.FC<FinanceViewProps> = ({
         };
       });
 
-      const pengeluaranList = transactions.filter((t) => t.type === 'pengeluaran');
+      const pengeluaranList = transactions
+        .filter((t) => t.type === 'pengeluaran')
+        .slice()
+        .sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime());
       pengeluaranList.forEach((t, idx) => {
         const row = sheet2.addRow([
           idx + 1,
-          t.date,
+          formatLpjDateIndo(t.date),
           t.receiptNumber || '-',
           t.posCode || '-',
           t.title,
@@ -1967,6 +2178,10 @@ export const FinanceView: React.FC<FinanceViewProps> = ({
       });
       totalTrxRow.getCell(12).numFmt = '#,##0';
 
+      sheet2.addRow([]);
+      const s2SignDate = sheet2.addRow([`Dicetak pada: Pasuruan, ${reportDateLong}`]);
+      s2SignDate.font = { italic: true, size: 9.5, color: { argb: 'FF57534E' } };
+
       sheet2.columns.forEach((column) => {
         let maxLen = 12;
         column.eachCell?.({ includeEmpty: true }, (cell) => {
@@ -1985,7 +2200,13 @@ export const FinanceView: React.FC<FinanceViewProps> = ({
         views: [{ showGridLines: true }],
       });
 
-      sheet3.addRow(['BUKU KAS PENERIMAAN / RIWAYAT PENAMBAHAN SALDO ANGGARAN']).getCell(1).font = { bold: true, size: 12 };
+      sheet3.mergeCells('A1:H1');
+      sheet3.getCell('A1').value = 'BUKU KAS PENERIMAAN / RIWAYAT PENAMBAHAN SALDO ANGGARAN';
+      sheet3.getCell('A1').font = { bold: true, size: 12, color: { argb: 'FF24211C' } };
+
+      sheet3.mergeCells('A2:H2');
+      sheet3.getCell('A2').value = `Tanggal Laporan: Pasuruan, ${reportDateLong} (${reportTimeStr})  |  Periode Transaksi: ${periodRangeLabel}`;
+      sheet3.getCell('A2').font = { italic: true, size: 10, color: { argb: 'FF675C37' } };
       sheet3.addRow([]);
 
       const inHeaderRow = sheet3.addRow([
@@ -2023,7 +2244,7 @@ export const FinanceView: React.FC<FinanceViewProps> = ({
         const row = sheet3.addRow([
           idx + 1,
           `Pencairan #${idx + 1}`,
-          t.date,
+          formatLpjDateIndo(t.date),
           t.receiptNumber || '-',
           t.title,
           t.recipient || '-',
@@ -2066,6 +2287,10 @@ export const FinanceView: React.FC<FinanceViewProps> = ({
         };
       });
       totalInRow.getCell(7).numFmt = '#,##0';
+
+      sheet3.addRow([]);
+      const s3SignDate = sheet3.addRow([`Dicetak pada: Pasuruan, ${reportDateLong}`]);
+      s3SignDate.font = { italic: true, size: 9.5, color: { argb: 'FF57534E' } };
 
       sheet3.columns.forEach((column) => {
         let maxLen = 12;
@@ -2709,11 +2934,19 @@ export const FinanceView: React.FC<FinanceViewProps> = ({
             </div>
           </div>
 
-          {/* Judul Dokumen LPJ */}
+          {/* Judul Dokumen LPJ & Tanggal */}
           <div className="text-center space-y-1">
             <h2 className="text-base sm:text-lg font-black uppercase text-slate-900 underline underline-offset-4">
-              LAPORAN PERTANGGUNGJAWABAN (LPJ) REALITA & PENGELUARAN SIE PENGANUGRAHAN
+              LAPORAN PERTANGGUNGJAWABAN (LPJ) REALITA &amp; PENGELUARAN SIE PENGANUGRAHAN
             </h2>
+            {(() => {
+              const { reportDateLong, reportTimeStr, periodRangeLabel } = getLpjDateMetadata();
+              return (
+                <p className="text-xs font-semibold text-slate-600">
+                  Tanggal Laporan: Pasuruan, {reportDateLong} ({reportTimeStr}) &nbsp;•&nbsp; Periode Transaksi: {periodRangeLabel}
+                </p>
+              );
+            })()}
           </div>
 
           {/* Ringkasan Kas & Anggaran */}
@@ -3106,7 +3339,7 @@ export const FinanceView: React.FC<FinanceViewProps> = ({
                             Pencairan #{idx + 1}
                           </span>
                           <span className="text-[11px] font-medium text-slate-500">
-                            {trx.date}
+                            {formatLpjDateIndo(trx.date)}
                           </span>
                         </div>
                         <span className="text-[10px] font-mono font-bold text-slate-600 bg-slate-100 px-1.5 py-0.5 rounded">
@@ -3178,7 +3411,7 @@ export const FinanceView: React.FC<FinanceViewProps> = ({
                             Pencairan #{idx + 1}
                           </td>
                           <td className="p-2 border border-slate-300 text-center whitespace-nowrap">
-                            {trx.date}
+                            {formatLpjDateIndo(trx.date)}
                           </td>
                           <td className="p-2 border border-slate-300 text-center font-mono text-[10px]">
                             {trx.receiptNumber || '-'}
@@ -3248,6 +3481,8 @@ export const FinanceView: React.FC<FinanceViewProps> = ({
             <div className={`sm:hidden space-y-3 print:hidden ${lpjKasMobileMode === 'cards' ? 'block' : 'hidden'}`}>
               {transactions
                 .filter((t) => t.type === 'pengeluaran')
+                .slice()
+                .sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime())
                 .map((t, idx) => (
                   <div
                     key={t.id}
@@ -3259,7 +3494,7 @@ export const FinanceView: React.FC<FinanceViewProps> = ({
                           {idx + 1}
                         </span>
                         <span className="font-mono text-[10px] font-bold text-slate-500">
-                          {t.date}
+                          {formatLpjDateIndo(t.date)}
                         </span>
                         {t.receiptNumber && (
                           <span className="font-mono text-[10px] font-extrabold text-[#8a7c4c] bg-[#8a7c4c]/10 px-1.5 py-0.5 rounded border border-[#8a7c4c]/20">
@@ -3341,10 +3576,12 @@ export const FinanceView: React.FC<FinanceViewProps> = ({
                 <tbody>
                   {transactions
                     .filter((t) => t.type === 'pengeluaran')
+                    .slice()
+                    .sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime())
                     .map((t, idx) => (
                       <tr key={t.id} className="border-b border-slate-200">
                         <td className="p-2 border border-slate-300 text-center">{idx + 1}</td>
-                        <td className="p-2 border border-slate-300 text-center font-mono text-[10px]">{t.date}</td>
+                        <td className="p-2 border border-slate-300 text-center font-mono text-[10px] whitespace-nowrap">{formatLpjDateIndo(t.date)}</td>
                         <td className="p-2 border border-slate-300 text-center font-mono font-bold text-[#8a7c4c]">
                           {t.receiptNumber || '-'}
                         </td>
@@ -3393,7 +3630,7 @@ export const FinanceView: React.FC<FinanceViewProps> = ({
               <p className="text-[10px] text-slate-500">NIP: PAN-MLD-2026-004</p>
             </div>
             <div>
-              <p className="text-slate-500">Sie Penganugerahan Milad Sidogiri</p>
+              <p className="text-slate-500">Pasuruan, {new Date().toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' })}</p>
               <p className="font-bold mt-1 mb-16">Disusun & Dipertanggungjawabkan Oleh,<br />Bendahara Sie Penganugerahan</p>
               <p className="font-black text-slate-900 underline text-sm">Moh Ali Ghufron</p>
               <p className="text-[10px] text-slate-500">NIP: PAN-MLD-2026-018</p>
@@ -3407,7 +3644,7 @@ export const FinanceView: React.FC<FinanceViewProps> = ({
                 LAMPIRAN: BUKTI FISIK NOTA & KUITANSI PENGELUARAN
               </h3>
               <p className="text-xs text-slate-600 mt-1">
-                Dokumentasi Asli Kwitansi Pembelanjaan Logistik & Operasional Sie Penganugerahan
+                Dokumentasi Asli Kwitansi Pembelanjaan Logistik &amp; Operasional Sie Penganugerahan • Tanggal Laporan: {getLpjDateMetadata().reportDateLong}
               </p>
             </div>
 
@@ -3421,7 +3658,7 @@ export const FinanceView: React.FC<FinanceViewProps> = ({
                     <div className="flex items-start justify-between border-b pb-2 border-slate-200 text-xs">
                       <div>
                         <span className="font-bold text-[#8a7c4c] font-mono text-[11px] block">
-                          Lampiran #{idx + 1} • {trx.receiptNumber || 'NOTA'}
+                          Lampiran #{idx + 1} • {trx.receiptNumber || 'NOTA'} • {formatLpjDateIndo(trx.date)}
                         </span>
                         <h4 className="font-extrabold text-slate-900 text-xs">{trx.title}</h4>
                       </div>
@@ -3433,7 +3670,7 @@ export const FinanceView: React.FC<FinanceViewProps> = ({
                     <div className="grid grid-cols-2 text-[10px] text-slate-600 gap-1 bg-slate-50 p-2 rounded-xl">
                       <div>
                         <span className="text-slate-400">Tanggal: </span>
-                        <strong>{trx.date}</strong>
+                        <strong>{formatLpjDateIndo(trx.date)}</strong>
                       </div>
                       <div>
                         <span className="text-slate-400">Pos RAPB: </span>

@@ -27,7 +27,7 @@ export const OFFICIAL_AWARD_RUBRICS: AssessmentRubric[] = [
   {
     number: 1,
     id: 'cat-1',
-    title: 'Penghargaan Khidmah (Ranting)',
+    title: 'PENGHARGAAN KHIDMAH (RANTING)',
     badgeLabel: 'MMU / IASS Ranting',
     quota: 3,
     description: 'Penganugerahan dedikasi pengurus ranting MMU/IASS dalam memajukan dakwah, pembinaan thalabah, dan keorganisasian almamater di daerah.',
@@ -61,7 +61,7 @@ export const OFFICIAL_AWARD_RUBRICS: AssessmentRubric[] = [
   {
     number: 2,
     id: 'cat-2',
-    title: 'Penghargaan Khidmah (Guru)',
+    title: 'PENGHARGAAN KHIDMAH (GURU)',
     badgeLabel: 'Asatidz / Guru MMU',
     quota: 3,
     description: 'Apresiasi pengabdian asatidz/guru madrasah dengan masa khidmah, keteladanan akhlak, kedisiplinan mengajar, dan integritas tinggi.',
@@ -95,7 +95,7 @@ export const OFFICIAL_AWARD_RUBRICS: AssessmentRubric[] = [
   {
     number: 3,
     id: 'cat-3',
-    title: 'Penghargaan Khidmah (Alumni)',
+    title: 'PENGHARGAAN KHIDMAH (ALUMNI)',
     badgeLabel: 'Alumni IASS',
     quota: 3,
     description: 'Penghargaan bagi alumni IASS yang istiqamah berkhidmah kepada almamater, umat, dan pesantren di berbagai pelosok nusantara.',
@@ -129,7 +129,7 @@ export const OFFICIAL_AWARD_RUBRICS: AssessmentRubric[] = [
   {
     number: 4,
     id: 'cat-4',
-    title: 'Penghargaan Khidmah (Pengurus)',
+    title: 'PENGHARGAAN KHIDMAH (PENGURUS)',
     badgeLabel: 'Pengurus PPS & Panitia',
     quota: 3,
     description: 'Apresiasi etos kerja kepengurusan pesantren dan kepanitiaan dengan loyalitas, kedisiplinan harian, dan amanah tertinggi.',
@@ -163,7 +163,7 @@ export const OFFICIAL_AWARD_RUBRICS: AssessmentRubric[] = [
   {
     number: 5,
     id: 'cat-5',
-    title: 'Penghargaan Santri Terbaik',
+    title: 'PENGHARGAAN SANTRI TERBAIK',
     badgeLabel: 'Santri Mukim',
     quota: 3,
     description: 'Penganugerahan bagi santri mukim berakhlakul karimah, istiqamah shalat jamaah di saf awal, wiridan bersama, dan berdisiplin tinggi.',
@@ -197,7 +197,7 @@ export const OFFICIAL_AWARD_RUBRICS: AssessmentRubric[] = [
   {
     number: 6,
     id: 'cat-6',
-    title: 'Penghargaan Murid terbaik',
+    title: 'PENGHARGAAN MURID TERBAIK',
     badgeLabel: 'Murid Madrasah MMU',
     quota: 3,
     description: 'Penghargaan prestasi akademik madrasah MMU dengan perolehan nilai ikhtibar tertinggi, catatan maknani terlengkap, dan ketekunan belajar.',
@@ -240,7 +240,13 @@ try {
         parsed.forEach((savedR: AssessmentRubric) => {
           const target = OFFICIAL_AWARD_RUBRICS.find((r) => r.id === savedR.id);
           if (target) {
+            const officialTitle = target.title;
+            const savedTitle = (savedR.title || '').trim();
+            const isLegacyTitle = savedTitle.toLowerCase() === officialTitle.toLowerCase();
             Object.assign(target, savedR);
+            if (isLegacyTitle || !savedTitle) {
+              target.title = officialTitle;
+            }
           }
         });
       }
@@ -367,6 +373,8 @@ export const PENGURUS_CRITERIA_MAP: Record<string, string> = {
 interface NominationsViewProps {
   nominations: Nomination[];
   categories: AwardCategory[];
+  activeCategoryId?: string;
+  onChangeActiveCategoryId?: (categoryId: string) => void;
   onUpdateCategory?: (category: AwardCategory) => void;
   onAddNomination: (nom: Omit<Nomination, 'id' | 'createdAt'>) => void;
   onUpdateNomination: (nom: Nomination) => void;
@@ -428,6 +436,8 @@ export const isSantriMuridCategoryItem = (id?: unknown, title?: unknown): boolea
 export const NominationsView: React.FC<NominationsViewProps> = ({
   nominations,
   categories,
+  activeCategoryId,
+  onChangeActiveCategoryId,
   onUpdateCategory,
   onAddNomination,
   onUpdateNomination,
@@ -474,18 +484,24 @@ export const NominationsView: React.FC<NominationsViewProps> = ({
   // Notifikasi Sukses Pengiriman Usulan (Sesuai Permintaan User: Selamat, usulan Anda telah berhasil. Semoga usulan Anda senantiasa beriringan dengan ridha Masyayikh Sidogiri)
   const [nominationSuccessMessage, setNominationSuccessMessage] = useState<string | null>(null);
 
-  // Active rubric tab ID for full view (defaults to user's first allowed category)
+  // Active rubric tab ID for full view (synced with Sidebar or defaults to user's first allowed category)
   const [activeRubricId, setActiveRubricId] = useState<string>(() => {
     const allowed = getAllowedCategoryIdsForUser(currentUser);
+    if (activeCategoryId && allowed.includes(activeCategoryId)) return activeCategoryId;
     return allowed[0] || 'cat-1';
   });
 
   useEffect(() => {
     const allowed = getAllowedCategoryIdsForUser(currentUser);
+    if (activeCategoryId && allowed.includes(activeCategoryId) && activeCategoryId !== activeRubricId) {
+      setActiveRubricId(activeCategoryId);
+      return;
+    }
     if (allowed.length > 0 && !allowed.includes(activeRubricId)) {
       setActiveRubricId(allowed[0]);
+      onChangeActiveCategoryId?.(allowed[0]);
     }
-  }, [currentUser, activeRubricId]);
+  }, [currentUser, activeCategoryId, activeRubricId, onChangeActiveCategoryId]);
 
   // Accordion state for 6 award category columns (expand on click to reveal syarat & ketentuan)
   const [expandedRubricIds, setExpandedRubricIds] = useState<Record<string, boolean>>({});
@@ -598,6 +614,7 @@ export const NominationsView: React.FC<NominationsViewProps> = ({
 
     // Keep active rubric tab on the saved rubric so changes are immediately visible
     setActiveRubricId(editingRubric.id);
+    onChangeActiveCategoryId?.(editingRubric.id);
     setExpandedRubricIds((prev) => ({ ...prev, [editingRubric.id]: true }));
     setEditingRubric(null);
   };
@@ -2326,7 +2343,7 @@ export const NominationsView: React.FC<NominationsViewProps> = ({
           });
           const count = matchingNoms.length;
 
-          const displayTitle = matchedCat?.title || activeRubric.title;
+          const displayTitle = (matchedCat?.title || activeRubric.title).toUpperCase();
           const displayDesc = matchedCat?.description || activeRubric.description;
           const displayQuota = matchedCat?.quota || activeRubric.quota;
           const displayBadge = activeRubric.badgeLabel;
@@ -2346,28 +2363,19 @@ export const NominationsView: React.FC<NominationsViewProps> = ({
           ];
 
           return (
-            <div className="space-y-4">
-              {/* Header: Judul Besar Kiri & Deskripsi Pengantar Kanan */}
-              <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3 pt-1">
-                <div>
-                  <h2 className="text-xl sm:text-2xl font-black text-[#8a7c4c] tracking-tight uppercase flex items-center space-x-2">
-                    <Trophy className="w-5 h-5 text-[#8a7c4c]" />
-                    <span>CABANG PENGANUGERAHAN</span>
-                  </h2>
-                  <p className="text-xs text-[#7c7b77] mt-0.5">
-                    Pedoman resmi persyaratan kelayakan, indikator tema, dan mekanisme penganugerahan.
-                  </p>
-                </div>
-                <div className="text-right hidden sm:block">
-                  <span className="text-[11px] font-bold text-[#675c37] bg-[#ede9df] px-3 py-1 rounded-full border border-[#c3b68b]/40">
-                    Milad Sidogiri • Tahun 2026 M. / 1447 H.
+            <div className="bg-[#f5f2ea] border border-[#c3b68b] rounded-3xl shadow-xs relative overflow-hidden">
+              {/* Aksen garis emas di bagian atas panel */}
+              <div className="h-1 bg-gradient-to-r from-[#8a7c4c]/20 via-[#8a7c4c] to-[#8a7c4c]/20" />
+
+              {/* Switcher Cepat Khusus Ponsel (di Desktop sudah ada di Sidebar utama) */}
+              <div className="md:hidden bg-[#ede9df]/65 border-b border-[#c3b68b]/50 p-3">
+                <div className="flex items-center justify-between gap-2 mb-2">
+                  <span className="text-[11px] font-black text-[#8a7c4c] uppercase tracking-wider flex items-center space-x-1.5">
+                    <Trophy className="w-3.5 h-3.5 text-[#8a7c4c]" />
+                    <span>CABANG PENGANUGRAHAN</span>
                   </span>
                 </div>
-              </div>
-
-              {/* Baris Tombol Tab Kategori Horizontal (01, 02, 03, ...) - Ukuran Sama & Scroll Horizontal */}
-              <div className="relative">
-                <div className="overflow-x-auto touch-scroll-x no-scrollbar flex items-center space-x-2.5 sm:space-x-3 pb-2 pt-1 scroll-smooth">
+                <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
                   {visibleAwardRubrics.map((rubric) => {
                     const isActive = rubric.id === activeRubricId;
                     const matched = categories.find(
@@ -2375,164 +2383,145 @@ export const NominationsView: React.FC<NominationsViewProps> = ({
                         c.id === rubric.id ||
                         c.title.toLowerCase().replace(/\s+/g, '') === rubric.title.toLowerCase().replace(/\s+/g, '')
                     );
-                    const title = matched?.title || rubric.title;
-
+                    const title = (matched?.title || rubric.title).toUpperCase();
+                    const subLetter = `${String.fromCharCode(96 + rubric.number)}.`;
                     return (
                       <button
                         key={rubric.id}
                         type="button"
                         onClick={() => {
                           setActiveRubricId(rubric.id);
+                          onChangeActiveCategoryId?.(rubric.id);
                           setCategoryId(rubric.id);
                         }}
-                        className={`shrink-0 w-[215px] sm:w-[240px] h-[52px] flex items-center px-3.5 py-2 rounded-2xl text-xs sm:text-[13px] font-bold transition-all duration-200 cursor-pointer select-none text-left shadow-2xs border ${
+                        className={`shrink-0 flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-[11px] font-bold border transition cursor-pointer ${
                           isActive
-                            ? 'bg-[#8a7c4c] text-white border-[#675c37] shadow-sm ring-2 ring-[#8a7c4c]/30'
-                            : 'bg-[#ede9df] hover:bg-[#e4dfd2] text-[#24211c] border-[#c3b68b]/60 hover:border-[#8a7c4c]/50'
+                            ? 'bg-[#8a7c4c] text-white border-[#675c37]'
+                            : 'bg-[#f5f2ea] text-[#24211c] border-[#c3b68b]/60'
                         }`}
                       >
-                        <span
-                          className={`w-7 h-7 rounded-xl flex items-center justify-center font-mono text-xs font-black shrink-0 mr-2.5 transition-colors ${
-                            isActive
-                              ? 'bg-[#675c37] text-[#f2eee3]'
-                              : 'bg-[#f7f5ee] text-[#8a7c4c] border border-[#c3b68b]/60'
-                          }`}
-                        >
-                          {String(rubric.number).padStart(2, '0')}
-                        </span>
-                        <span className="truncate flex-1 tracking-tight">{title}</span>
+                        <span className="font-mono font-black">{subLetter}</span>
+                        <span className="uppercase whitespace-nowrap">{title}</span>
                       </button>
                     );
                   })}
                 </div>
               </div>
 
-              {/* Display Card Utama Berpenampilan Elegan, Rapi & Warna Khas Sidogiri (Bukan Putih Polos) */}
-              <div className="bg-[#f5f2ea] border border-[#c3b68b] rounded-3xl p-5 sm:p-7 shadow-xs relative overflow-hidden">
-                {/* Aksen garis emas di bagian atas card */}
-                <div className="absolute top-0 left-0 right-0 h-1 bg-gradient-to-r from-[#8a7c4c]/20 via-[#8a7c4c] to-[#8a7c4c]/20" />
-
+              {/* Panel Detail Konten Cabang Terpilih */}
+              <div className="p-5 sm:p-7 relative overflow-hidden">
                 {/* Aksen watermark motif latar halus di pojok kanan atas */}
                 <div
                   aria-hidden="true"
                   className="absolute right-0 top-0 w-72 h-72 opacity-20 pointer-events-none [background:radial-gradient(#8a7c4c_1.2px,transparent_1.2px)] [background-size:16px_16px]"
                 />
 
-                <div className="relative space-y-6">
-                  {/* Bagian Atas: Sasaran, Judul, Deskripsi & Metadata Badges */}
-                  <div className="flex flex-col lg:flex-row lg:items-start justify-between gap-5 pb-5 border-b border-[#c3b68b]/40">
-                    <div className="space-y-2 max-w-2xl">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <span className="inline-flex items-center space-x-1.5 px-3 py-1 rounded-full text-[11px] font-black uppercase tracking-wider bg-[#ede9df] text-[#675c37] border border-[#c3b68b]/60 shadow-2xs">
-                          <span className="w-1.5 h-1.5 rounded-full bg-[#8a7c4c]" />
-                          <span>SASARAN: {displayBadge}</span>
-                        </span>
-                        <span className="text-[11px] font-bold text-[#675c37] bg-[#ede9df]/80 border border-[#c3b68b]/50 px-2.5 py-0.5 rounded-full">
-                          Cabang #{String(activeRubric.number).padStart(2, '0')}
-                        </span>
+                <div className="relative space-y-5">
+                  {/* Bagian Atas: Eyebrow CABANG PENGANUGRAHAN, Subjudul Terpilih, Info Kuota & Tombol Aksi */}
+                  <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-5 border-b border-[#c3b68b]/40">
+                    <div className="space-y-2 min-w-0">
+                      <div className="hidden md:flex items-center space-x-2 text-[11px] font-black text-[#8a7c4c] tracking-wider uppercase">
+                        <Trophy className="w-3.5 h-3.5 text-[#8a7c4c]" />
+                        <span>CABANG PENGANUGRAHAN</span>
+                        <span className="text-[#c3b68b]">•</span>
+                        <span className="text-[#675c37] font-bold normal-case">Milad Sidogiri 1447 H / 2026 M</span>
                       </div>
-                      <h3 className="text-2xl sm:text-3xl font-black text-[#24211c] tracking-tight leading-tight">
+                      <h3 className="text-xl sm:text-2xl font-black text-[#24211c] tracking-tight leading-tight uppercase">
                         {displayTitle}
                       </h3>
-                      <p className="text-xs sm:text-sm text-[#4a4843] leading-relaxed font-normal">
-                        {displayDesc}
-                      </p>
-                    </div>
-
-                    {/* Metadata Badges & Tombol Aksi */}
-                    <div className="flex flex-col sm:flex-row lg:flex-col items-start lg:items-end gap-3 shrink-0">
                       <div className="flex flex-wrap items-center gap-2">
-                        <div className="flex items-center space-x-1.5 px-3.5 py-1.5 rounded-xl bg-[#ede9df] border border-[#c3b68b]/60 text-xs text-[#24211c] shadow-2xs">
+                        <div className="flex items-center space-x-1.5 px-3 py-1 rounded-xl bg-[#ede9df] border border-[#c3b68b]/60 text-xs text-[#24211c]">
                           <Trophy className="w-3.5 h-3.5 text-[#8a7c4c]" />
                           <span className="font-bold text-[11px]">Kuota: <strong className="text-[#8a7c4c]">{displayQuota} Orang</strong></span>
                         </div>
-                        <div className="flex items-center space-x-1.5 px-3.5 py-1.5 rounded-xl bg-[#ede9df] border border-[#c3b68b]/60 text-xs text-[#24211c] shadow-2xs">
+                        <div className="flex items-center space-x-1.5 px-3 py-1 rounded-xl bg-[#ede9df] border border-[#c3b68b]/60 text-xs text-[#24211c]">
                           <Users className="w-3.5 h-3.5 text-[#8a7c4c]" />
                           <span className="font-bold text-[11px]">Terdaftar: <strong className="text-emerald-800">{count} Usulan</strong></span>
                         </div>
                       </div>
+                    </div>
 
-                      <div className="flex flex-wrap items-center gap-2 pt-1">
-                        {isAdmin ? (
-                          <>
-                            <button
-                              type="button"
-                              onClick={() => handleOpenAdd(activeCatId)}
-                              className="flex items-center space-x-1.5 bg-[#8a7c4c] hover:bg-[#675c37] text-white px-3.5 py-2 rounded-xl text-xs font-bold transition cursor-pointer shadow-xs active:scale-95"
-                              title="Tambah peserta baru untuk kategori ini"
-                            >
-                              <Plus className="w-3.5 h-3.5" />
-                              <span>+ Tambah Peserta</span>
-                            </button>
+                    {/* Tombol Aksi Sejajar */}
+                    <div className="flex flex-wrap items-center gap-2 shrink-0">
+                      {isAdmin ? (
+                        <>
+                          <button
+                            type="button"
+                            onClick={() => handleOpenAdd(activeCatId)}
+                            className="flex items-center space-x-1.5 bg-[#8a7c4c] hover:bg-[#675c37] text-white px-3.5 py-2 rounded-xl text-xs font-bold transition cursor-pointer shadow-xs active:scale-95"
+                            title="Tambah peserta baru untuk kategori ini"
+                          >
+                            <Plus className="w-3.5 h-3.5" />
+                            <span>Tambah Peserta</span>
+                          </button>
 
-                            <button
-                              type="button"
-                              onClick={() => setSelectedCategory(selectedCategory === activeCatId ? 'ALL' : activeCatId)}
-                              className={`flex items-center space-x-1.5 px-3 py-2 rounded-xl text-xs font-bold transition cursor-pointer shadow-2xs border ${
-                                selectedCategory === activeCatId
-                                  ? 'bg-[#24211c] text-white border-[#24211c]'
-                                  : 'bg-[#ede9df] hover:bg-[#e4dfd2] text-[#24211c] border-[#c3b68b]/60'
-                              }`}
-                              title="Filter daftar peserta di tabel bawah"
-                            >
-                              {selectedCategory === activeCatId ? (
-                                <>
-                                  <Check className="w-3.5 h-3.5 text-emerald-400" />
-                                  <span>Filter Aktif ({count})</span>
-                                </>
-                              ) : (
-                                <>
-                                  <Filter className="w-3.5 h-3.5 text-[#8a7c4c]" />
-                                  <span>Filter Peserta ({count})</span>
-                                </>
-                              )}
-                            </button>
+                          <button
+                            type="button"
+                            onClick={() => setSelectedCategory(selectedCategory === activeCatId ? 'ALL' : activeCatId)}
+                            className={`flex items-center space-x-1.5 px-3 py-2 rounded-xl text-xs font-bold transition cursor-pointer shadow-2xs border ${
+                              selectedCategory === activeCatId
+                                ? 'bg-[#24211c] text-white border-[#24211c]'
+                                : 'bg-[#ede9df] hover:bg-[#e4dfd2] text-[#24211c] border-[#c3b68b]/60'
+                            }`}
+                            title="Filter daftar peserta di tabel bawah"
+                          >
+                            {selectedCategory === activeCatId ? (
+                              <>
+                                <Check className="w-3.5 h-3.5 text-emerald-400" />
+                                <span>Filter Aktif ({count})</span>
+                              </>
+                            ) : (
+                              <>
+                                <Filter className="w-3.5 h-3.5 text-[#8a7c4c]" />
+                                <span>Filter Peserta ({count})</span>
+                              </>
+                            )}
+                          </button>
 
-                            <button
-                              type="button"
-                              onClick={(e) =>
-                                handleOpenEditRubric(
-                                  {
-                                    ...activeRubric,
-                                    title: displayTitle,
-                                    description: displayDesc,
-                                    quota: displayQuota,
-                                    syarat: displaySyarat,
-                                    kriteria: activeRubric.kriteria || [],
-                                  },
-                                  e
-                                )
-                              }
-                              className="flex items-center space-x-1.5 bg-[#ede9df] hover:bg-[#e4dfd2] text-[#24211c] border border-[#c3b68b]/60 px-3 py-2 rounded-xl text-xs font-bold transition cursor-pointer shadow-2xs"
-                              title="Edit Ketentuan Penilaian"
-                            >
-                              <Edit2 className="w-3.5 h-3.5 text-[#8a7c4c]" />
-                              <span>Edit</span>
-                            </button>
-                          </>
-                        ) : (
-                          <div className="flex flex-wrap items-center gap-2">
-                            <button
-                              type="button"
-                              onClick={() => handleOpenAdd(activeCatId)}
-                              className="flex items-center space-x-1.5 bg-[#8a7c4c] hover:bg-[#675c37] text-white px-4 py-2.5 rounded-xl text-xs font-bold transition cursor-pointer shadow-xs active:scale-95"
-                              title="Isi Formulir Usulan Calon Penerima Anugerah"
-                            >
-                              <Plus className="w-4 h-4" />
-                              <span>+ Isi Usulan ({displayTitle})</span>
-                            </button>
-                            <div className="flex items-center space-x-2 text-xs text-[#675c37] bg-[#ede9df] border border-[#c3b68b]/50 px-3 py-2 rounded-xl font-medium">
-                              <Lock className="w-3.5 h-3.5 text-[#8a7c4c]" />
-                              <span>Mode Petugas Pengusul</span>
-                            </div>
+                          <button
+                            type="button"
+                            onClick={(e) =>
+                              handleOpenEditRubric(
+                                {
+                                  ...activeRubric,
+                                  title: displayTitle,
+                                  description: displayDesc,
+                                  quota: displayQuota,
+                                  syarat: displaySyarat,
+                                  kriteria: activeRubric.kriteria || [],
+                                },
+                                e
+                              )
+                            }
+                            className="flex items-center space-x-1.5 bg-[#ede9df] hover:bg-[#e4dfd2] text-[#24211c] border border-[#c3b68b]/60 px-3 py-2 rounded-xl text-xs font-bold transition cursor-pointer shadow-2xs"
+                            title="Edit Ketentuan Penilaian"
+                          >
+                            <Edit2 className="w-3.5 h-3.5 text-[#8a7c4c]" />
+                            <span>Edit</span>
+                          </button>
+                        </>
+                      ) : (
+                        <>
+                          <button
+                            type="button"
+                            onClick={() => handleOpenAdd(activeCatId)}
+                            className="flex items-center space-x-1.5 bg-[#8a7c4c] hover:bg-[#675c37] text-white px-4 py-2 rounded-xl text-xs font-bold transition cursor-pointer shadow-xs active:scale-95"
+                            title="Isi Formulir Usulan Calon Penerima Anugerah"
+                          >
+                            <Plus className="w-3.5 h-3.5" />
+                            <span>Isi Usulan</span>
+                          </button>
+                          <div className="flex items-center space-x-1.5 text-xs text-[#675c37] bg-[#ede9df] border border-[#c3b68b]/50 px-3 py-2 rounded-xl font-medium">
+                            <Lock className="w-3.5 h-3.5 text-[#8a7c4c]" />
+                            <span>Mode Petugas Pengusul</span>
                           </div>
-                        )}
-                      </div>
+                        </>
+                      )}
                     </div>
                   </div>
 
                   {/* 3 Pilar Utama: 1. Peserta & Kelayakan, 2. Sudut Pandang Tema, 3. Mekanisme & Penilaian (Warna Sesuai Tema Aplikasi, Bukan Putih) */}
-                  <div className="grid grid-cols-1 md:grid-cols-3 gap-5 items-stretch">
+                  <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 sm:gap-5 items-stretch">
                     {/* Pilar 1: PESERTA & KELAYAKAN */}
                     <div className="live-col group bg-[#ede9df] hover:bg-[#e8e3d5] border border-[#c3b68b] hover:border-[#8a7c4c] rounded-2xl p-5 shadow-2xs transition-all duration-300 flex flex-col justify-between">
                       <div>
@@ -2608,7 +2597,7 @@ export const NominationsView: React.FC<NominationsViewProps> = ({
                           className="mt-4 w-full py-2 px-3 rounded-xl bg-[#f7f5ee] hover:bg-[#8a7c4c] text-[#8a7c4c] hover:text-white border border-dashed border-[#8a7c4c]/40 transition-all text-[11px] font-bold flex items-center justify-center space-x-1.5 cursor-pointer shadow-2xs active:scale-98"
                         >
                           <Plus className="w-3.5 h-3.5" />
-                          <span>+ Tambah Narasi Peserta</span>
+                          <span>Tambah Narasi Peserta</span>
                         </button>
                       )}
                     </div>
@@ -2688,7 +2677,7 @@ export const NominationsView: React.FC<NominationsViewProps> = ({
                           className="mt-4 w-full py-2 px-3 rounded-xl bg-[#f7f5ee] hover:bg-[#8a7c4c] text-[#8a7c4c] hover:text-white border border-dashed border-[#8a7c4c]/40 transition-all text-[11px] font-bold flex items-center justify-center space-x-1.5 cursor-pointer shadow-2xs active:scale-98"
                         >
                           <Plus className="w-3.5 h-3.5" />
-                          <span>+ Tambah Narasi Sudut Pandang</span>
+                          <span>Tambah Narasi Sudut Pandang</span>
                         </button>
                       )}
                     </div>
@@ -2768,7 +2757,7 @@ export const NominationsView: React.FC<NominationsViewProps> = ({
                           className="mt-4 w-full py-2 px-3 rounded-xl bg-[#f7f5ee] hover:bg-[#8a7c4c] text-[#8a7c4c] hover:text-white border border-dashed border-[#8a7c4c]/40 transition-all text-[11px] font-bold flex items-center justify-center space-x-1.5 cursor-pointer shadow-2xs active:scale-98"
                         >
                           <Plus className="w-3.5 h-3.5" />
-                          <span>+ Tambah Narasi Mekanisme</span>
+                          <span>Tambah Narasi Mekanisme</span>
                         </button>
                       )}
                     </div>
@@ -2888,7 +2877,7 @@ export const NominationsView: React.FC<NominationsViewProps> = ({
                         : 'bg-white hover:bg-[#f7f6f2] text-[#5c5b57] hover:text-[#24211c] border border-[#e8e4da]'
                     }`}
                   >
-                    <span>{cat.title}</span>
+                    <span>{(cat.title || '').toUpperCase()}</span>
                     <span
                       className={`text-[10px] font-mono px-1.5 py-0.2 rounded-md ${
                         isSelected ? 'bg-white/20 text-white' : 'bg-[#f2eee3] text-[#675c37]'
@@ -3484,13 +3473,13 @@ export const NominationsView: React.FC<NominationsViewProps> = ({
             </div>
 
             {/* Header Modal */}
-            <div className="bg-[#fcfbf9] px-5 sm:px-7 py-4 border-b border-[rgba(36,33,28,0.1)] flex items-center justify-between shrink-0">
-              <div className="flex items-center space-x-3">
-                <div className="w-10 h-10 rounded-2xl bg-[#f2eee3] border border-[#c3b68b]/50 flex items-center justify-center text-[#8a7c4c] shadow-2xs shrink-0">
+            <div className="bg-[#fcfbf9] px-6 sm:px-7 py-4 border-b border-[#e6e1d5] flex items-center justify-between shrink-0">
+              <div className="flex items-center space-x-3.5 min-w-0">
+                <div className="w-10 h-10 rounded-xl bg-[#f2eee3] border border-[#c3b68b]/50 flex items-center justify-center text-[#8a7c4c] shrink-0">
                   <Trophy className="w-5 h-5" />
                 </div>
-                <div>
-                  <div className="flex items-center gap-2 flex-wrap">
+                <div className="min-w-0">
+                  <div className="flex items-center gap-2.5 flex-wrap">
                     <h3 className="font-black text-base sm:text-lg text-[#24211c] tracking-tight">
                       {editingNomination
                         ? (editingNomination.isLocked
@@ -3498,29 +3487,24 @@ export const NominationsView: React.FC<NominationsViewProps> = ({
                             : (isAdmin ? 'Edit Data Peserta & Penilaian Nominasi' : 'Detail Usulan Calon Penerima Anugerah'))
                         : (isAdmin ? 'Tambah Peserta & Nominasi Baru' : 'Formulir Pengusulan Calon Penerima Anugerah')}
                     </h3>
-                    <span className="text-[10px] font-extrabold uppercase px-2 py-0.5 rounded-md bg-[#f2eee3] text-[#675c37] border border-[#c3b68b]/40">
-                      Milad ke-290 Sidogiri
-                    </span>
                     {editingNomination?.isLocked && (
-                      <span className="text-[10px] font-extrabold uppercase px-2 py-0.5 rounded-md bg-amber-100 text-amber-900 border border-amber-300 flex items-center space-x-1">
-                        <Lock className="w-2.5 h-2.5 text-amber-700" />
+                      <span className="text-[11px] font-bold px-2.5 py-0.5 rounded-lg bg-amber-100 text-amber-900 border border-amber-300 inline-flex items-center space-x-1">
+                        <Lock className="w-3 h-3 text-amber-700" />
                         <span>Terkunci Permanen</span>
                       </span>
                     )}
                   </div>
-                  <p className="text-xs text-[#7c7b77] mt-0.5">
-                    {editingNomination?.isLocked
-                      ? 'Data usulan telah dikirim secara final dan tersimpan permanen sehingga tidak dapat diedit kembali'
-                      : (isAdmin
-                        ? 'Formulir resmi pendaftaran, kualifikasi identitas, verifikasi, dan penilaian calon penerima anugerah'
-                        : 'Formulir pengusulan resmi: isi identitas pengusul, calon yang diusulkan, dan centang kriteria kelayakan')}
-                  </p>
+                  {editingNomination?.isLocked && (
+                    <p className="text-xs text-[#7c7b77] mt-0.5">
+                      Data usulan telah dikirim secara final dan tersimpan permanen sehingga tidak dapat diedit kembali
+                    </p>
+                  )}
                 </div>
               </div>
               <button
                 type="button"
                 onClick={closeModal}
-                className="w-8 h-8 rounded-xl bg-white border border-[rgba(36,33,28,0.15)] hover:bg-[#f7f6f2] text-[#7c7b77] hover:text-[#24211c] flex items-center justify-center transition cursor-pointer shrink-0"
+                className="w-9 h-9 rounded-xl bg-white border border-[#dcd7cb] hover:bg-[#f2eee3] text-[#7c7b77] hover:text-[#24211c] flex items-center justify-center transition cursor-pointer shrink-0"
                 title="Tutup Formulir"
               >
                 <X className="w-4 h-4" />
@@ -3529,106 +3513,79 @@ export const NominationsView: React.FC<NominationsViewProps> = ({
 
             {/* Banner Informasi Jika Data Sudah Terkunci */}
             {editingNomination?.isLocked && (
-              <div className="mx-5 sm:mx-7 mt-3.5 p-3.5 bg-amber-50 border border-amber-300 text-amber-900 rounded-2xl text-xs flex items-center space-x-3 font-bold shrink-0 shadow-2xs">
-                <div className="w-8 h-8 rounded-xl bg-amber-200/80 flex items-center justify-center text-amber-800 shrink-0">
+              <div className="mx-6 sm:mx-7 mt-4 p-3.5 bg-amber-50 border border-amber-200 text-amber-900 rounded-xl text-xs flex items-center space-x-3 font-medium shrink-0">
+                <div className="w-8 h-8 rounded-lg bg-amber-100 flex items-center justify-center text-amber-800 shrink-0">
                   <Lock className="w-4 h-4" />
                 </div>
                 <div>
-                  <p className="font-black text-amber-950">Data Usulan Terkunci (Telah Terkirim Final)</p>
-                  <p className="text-[11px] text-amber-800 font-medium mt-0.5">
+                  <p className="font-bold text-amber-950">Data Usulan Terkunci (Telah Terkirim Final)</p>
+                  <p className="text-[11px] text-amber-800 mt-0.5">
                     Data usulan nominasi ini telah dikirim dan tersimpan secara permanen ke dalam sistem. Sesuai ketentuan, data ini tidak dapat diedit kembali.
                   </p>
                 </div>
               </div>
             )}
 
-            <form onSubmit={handleSubmit} className="p-5 sm:p-7 space-y-5 overflow-y-auto flex-1">
+            <form onSubmit={handleSubmit} className="p-6 sm:p-7 space-y-6 overflow-y-auto flex-1 bg-[#fdfcfa]">
               <fieldset disabled={Boolean(editingNomination?.isLocked)} className="contents">
-              {/* Info Cabang Penganugerahan (Ditentukan Langsung dari Kolom CABANG PENGANUGERAHAN, Tanpa Perlu Klik Pilihan Lagi di Form) */}
+              {/* Pilihan Cabang Penganugerahan */}
               {(() => {
-                const activeFormCat = (categories.length === 6 ? categories : OFFICIAL_AWARD_RUBRICS).find((c) => c.id === categoryId) || categories.find((c) => c.id === categoryId) || OFFICIAL_AWARD_RUBRICS[0];
-                const isGuru = isGuruCategoryItem(categoryId, activeFormCat?.title);
-                const isSantriMurid = isSantriMuridCategoryItem(categoryId, activeFormCat?.title);
-
                 return (
-                  <div className="bg-[#ede9df]/75 border border-[#c3b68b]/70 rounded-2xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-2xs">
-                    <div className="flex items-center space-x-3">
-                      <div className="w-10 h-10 rounded-xl bg-[#8a7c4c] text-white flex items-center justify-center shrink-0 shadow-2xs">
-                        <Award className="w-5 h-5" />
-                      </div>
-                      <div>
-                        <div className="flex items-center space-x-1.5">
-                          <span className="text-[10px] font-mono font-black uppercase tracking-wider text-[#8a7c4c]">
-                            Cabang Penganugerahan
-                          </span>
-                        </div>
-                        <select
-                          value={categoryId}
-                          disabled={!isAdmin && !!editingNomination}
-                          onChange={(e) => {
-                            const newId = e.target.value;
-                            setCategoryId(newId);
-                            setActiveRubricId(newId);
-                          }}
-                          className="mt-1 block text-sm sm:text-base font-black text-[#24211c] bg-white border border-[#c3b68b]/70 rounded-xl px-3 py-1.5 focus:ring-2 focus:ring-[#8a7c4c]/20 focus:outline-none cursor-pointer shadow-2xs"
-                        >
-                          {(categories.length === 6 ? categories : OFFICIAL_AWARD_RUBRICS)
-                            .filter((cat) => isAdmin || allowedCategoryIds.includes(cat.id))
-                            .map((cat) => (
-                              <option key={cat.id} value={cat.id}>
-                                {cat.title}
-                              </option>
-                            ))}
-                        </select>
-                      </div>
+                  <div className="bg-[#f3efe5] border border-[#d6cdb8] rounded-2xl p-4 sm:p-5 flex items-center gap-3.5">
+                    <div className="w-10 h-10 rounded-xl bg-[#8a7c4c] text-white flex items-center justify-center shrink-0">
+                      <Award className="w-5 h-5" />
                     </div>
-                    <div className="flex items-center space-x-2 shrink-0">
-                      <span className="text-xs font-bold text-[#675c37] bg-white px-3 py-1.5 rounded-xl border border-[#dcd7cb] shadow-2xs">
-                        {isGuru
-                          ? '⚡ Format Khusus: 5 Identitas Guru Terstruktur'
-                          : isSantriMurid
-                          ? "⚡ Format Khusus: 2 Identitas & Nilai Imda I, II, Semester I 'Aly & Presensi"
-                          : '⚡ Format Standar: 1 Identitas Calon Penerima Anugerah'}
-                      </span>
+                    <div className="flex-1 min-w-0">
+                      <label className="block text-[11px] font-extrabold uppercase tracking-wider text-[#675c37] mb-1">
+                        Cabang Penganugerahan
+                      </label>
+                      <select
+                        value={categoryId}
+                        disabled={!isAdmin && !!editingNomination}
+                        onChange={(e) => {
+                          const newId = e.target.value;
+                          setCategoryId(newId);
+                          setActiveRubricId(newId);
+                          onChangeActiveCategoryId?.(newId);
+                        }}
+                        className="w-full text-sm sm:text-[15px] font-bold text-[#24211c] bg-white border border-[#cfc6b0] rounded-xl px-3.5 py-2.5 focus:ring-2 focus:ring-[#8a7c4c]/20 focus:border-[#8a7c4c] focus:outline-none cursor-pointer transition"
+                      >
+                        {(categories.length === 6 ? categories : OFFICIAL_AWARD_RUBRICS)
+                          .filter((cat) => isAdmin || allowedCategoryIds.includes(cat.id))
+                          .map((cat) => (
+                            <option key={cat.id} value={cat.id}>
+                              {(cat.title || '').toUpperCase()}
+                            </option>
+                          ))}
+                      </select>
                     </div>
                   </div>
                 );
               })()}
 
-              {/* Seksi 1: Identitas Pengusul (Otomatis Terisi Sesuai Login Akun) */}
+              {/* Seksi 1: Identitas Pengusul */}
               {(() => {
                 const activeFormCat = (categories.length === 6 ? categories : OFFICIAL_AWARD_RUBRICS).find((c) => c.id === categoryId) || categories.find((c) => c.id === categoryId) || OFFICIAL_AWARD_RUBRICS[0];
                 const isRantingCategory = categoryId === 'cat-1' || toSafeLower(activeFormCat?.title).includes('ranting');
                 const isAlumniCategory = categoryId === 'cat-3' || toSafeLower(activeFormCat?.title).includes('alumni');
 
                 return (
-                  <div className="bg-[#faf8f4] border border-[#e8e4da] rounded-2xl p-4 sm:p-5 space-y-3.5">
-                    <div className="flex flex-wrap items-center justify-between border-b border-[#e8e4da] pb-2.5 gap-2">
-                      <div className="flex items-center space-x-2 text-[#8a7c4c]">
+                  <div className="bg-[#faf8f4] border border-[#e6e1d5] rounded-2xl p-5 sm:p-6 space-y-5">
+                    <div className="flex items-center space-x-2.5 border-b border-[#e6e1d5] pb-3">
+                      <div className="w-7 h-7 rounded-lg bg-[#ede9df] text-[#8a7c4c] flex items-center justify-center shrink-0">
                         <UserCheck className="w-4 h-4" />
-                        <h4 className="text-xs font-black uppercase tracking-wider text-[#24211c]">
-                          1. Identitas Pengusul {isRantingCategory ? '(Ranting: Nama, Jabatan, Domisili, Alamat)' : isAlumniCategory ? '(Alumni: Nama, Jabatan, Domisili, Alamat, No HP)' : ''}
-                        </h4>
                       </div>
-                      <div className="flex items-center space-x-1.5">
-                        <span className="text-[10px] font-bold bg-[#f2eee3] text-[#675c37] border border-[#c3b68b]/40 px-2 py-0.5 rounded-md flex items-center space-x-1">
-                          <span className="w-1.5 h-1.5 rounded-full bg-[#8a7c4c] inline-block animate-pulse"></span>
-                          <span>Otomatis Akun Login: <strong>{currentUser?.name || currentUser?.email || 'Aktif'}</strong></span>
-                        </span>
-                      </div>
+                      <h4 className="text-xs font-black uppercase tracking-wider text-[#24211c]">
+                        1. Identitas Pengusul
+                      </h4>
                     </div>
 
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-                      {/* A. Nama Pengusul (Otomatis Sesuai Login) */}
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                      {/* A. Nama Pengusul */}
                       <div>
-                        <div className="flex items-center justify-between mb-1.5">
-                          <label className="block text-xs font-bold text-[#24211c]">
-                            A. Nama Pengusul <span className="text-rose-500">*</span>
-                          </label>
-                          <span className="text-[10px] text-[#8a7c4c] font-semibold italic">
-                            (Otomatis sesuai nama login)
-                          </span>
-                        </div>
+                        <label className="block text-xs font-bold text-[#24211c] mb-1.5">
+                          A. Nama Pengusul <span className="text-rose-500">*</span>
+                        </label>
                         <input
                           type="text"
                           required
@@ -3636,123 +3593,111 @@ export const NominationsView: React.FC<NominationsViewProps> = ({
                           value={pengusulNama}
                           readOnly={!isAdmin && !!editingNomination}
                           onChange={(e) => setPengusulNama(e.target.value)}
-                          className="w-full px-3.5 py-2.5 bg-white border border-[#dcd7cb] rounded-xl text-xs sm:text-sm text-[#24211c] font-semibold focus:ring-2 focus:ring-[#8a7c4c]/20 focus:border-[#8a7c4c] focus:outline-none transition shadow-2xs"
+                          className="w-full px-3.5 py-2.5 bg-white border border-[#d8d2c5] rounded-xl text-sm text-[#24211c] font-semibold placeholder:text-[#9b968c] focus:ring-2 focus:ring-[#8a7c4c]/20 focus:border-[#8a7c4c] focus:outline-none transition"
                         />
                       </div>
 
-                      {/* B. Jabatan Pengusul (Otomatis Sesuai Role Akun) */}
+                      {/* B. Jabatan Pengusul */}
                       <div>
-                        <div className="flex items-center justify-between mb-1.5">
-                          <label className="block text-xs font-bold text-[#24211c]">
-                            B. Jabatan Pengusul
-                          </label>
-                          <span className="text-[10px] text-[#8a7c4c] font-semibold italic">
-                            (Otomatis sesuai jabatan akun)
-                          </span>
-                        </div>
+                        <label className="block text-xs font-bold text-[#24211c] mb-1.5">
+                          B. Jabatan Pengusul
+                        </label>
                         <input
                           type="text"
                           placeholder="Contoh: Pengurus Cabang / Ketua Ranting / Asatidz"
                           value={pengusulJabatan}
                           readOnly={!isAdmin && !!editingNomination}
                           onChange={(e) => setPengusulJabatan(e.target.value)}
-                          className="w-full px-3.5 py-2.5 bg-white border border-[#dcd7cb] rounded-xl text-xs sm:text-sm text-[#24211c] focus:ring-2 focus:ring-[#8a7c4c]/20 focus:border-[#8a7c4c] focus:outline-none transition shadow-2xs"
+                          className="w-full px-3.5 py-2.5 bg-white border border-[#d8d2c5] rounded-xl text-sm text-[#24211c] placeholder:text-[#9b968c] focus:ring-2 focus:ring-[#8a7c4c]/20 focus:border-[#8a7c4c] focus:outline-none transition"
                         />
                       </div>
                     </div>
 
-                    <div className="space-y-3 pt-1">
-                      {/* C. Domisili Pengusul (Pilihan PPS & LPPS) */}
+                    {/* C. Domisili Pengusul (PPS / LPPS) */}
+                    <div>
+                      <label className="block text-xs font-bold text-[#24211c] mb-1.5">
+                        C. Domisili Pengusul
+                      </label>
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                        <label className={`flex items-center justify-center sm:justify-start space-x-2 px-4 py-2.5 rounded-xl border text-xs font-bold transition cursor-pointer ${
+                          pengusulDomisili === 'PPS'
+                            ? 'bg-[#8a7c4c] text-white border-[#8a7c4c]'
+                            : 'bg-white text-[#24211c] border-[#d8d2c5] hover:bg-[#f5f2ea]'
+                        }`}>
+                          <input
+                            type="radio"
+                            name="pengusulDomisiliRadio"
+                            value="PPS"
+                            checked={pengusulDomisili === 'PPS'}
+                            disabled={!isAdmin && !!editingNomination}
+                            onChange={() => {
+                              setPengusulDomisili('PPS');
+                              if (!pengusulAlamat || pengusulAlamat.trim() === '' || pengusulAlamat.includes('Luar')) {
+                                setPengusulAlamat('Pondok Pesantren Sidogiri, Kraton, Pasuruan');
+                              }
+                            }}
+                            className="sr-only"
+                          />
+                          <span>PPS (Pondok Pesantren Sidogiri)</span>
+                        </label>
+
+                        <label className={`flex items-center justify-center sm:justify-start space-x-2 px-4 py-2.5 rounded-xl border text-xs font-bold transition cursor-pointer ${
+                          pengusulDomisili === 'LPPS'
+                            ? 'bg-[#8a7c4c] text-white border-[#8a7c4c]'
+                            : 'bg-white text-[#24211c] border-[#d8d2c5] hover:bg-[#f5f2ea]'
+                        }`}>
+                          <input
+                            type="radio"
+                            name="pengusulDomisiliRadio"
+                            value="LPPS"
+                            checked={pengusulDomisili === 'LPPS'}
+                            disabled={!isAdmin && !!editingNomination}
+                            onChange={() => {
+                              setPengusulDomisili('LPPS');
+                              if (pengusulAlamat === 'Pondok Pesantren Sidogiri, Kraton, Pasuruan') {
+                                setPengusulAlamat('');
+                              }
+                            }}
+                            className="sr-only"
+                          />
+                          <span>LPPS (Luar Pondok Pesantren Sidogiri)</span>
+                        </label>
+                      </div>
+                    </div>
+
+                    <div className={`grid grid-cols-1 ${isRantingCategory ? 'sm:grid-cols-1' : 'sm:grid-cols-2'} gap-4`}>
+                      {/* D. Alamat Pengusul */}
                       <div>
                         <label className="block text-xs font-bold text-[#24211c] mb-1.5">
-                          C. Domisili Pengusul
+                          D. Alamat Pengusul
                         </label>
-                        <div className="flex items-center gap-3">
-                          <label className={`flex items-center space-x-2 px-3.5 py-2 rounded-xl border text-xs font-bold transition cursor-pointer ${
-                            pengusulDomisili === 'PPS'
-                              ? 'bg-[#8a7c4c] text-white border-[#8a7c4c] shadow-2xs'
-                              : 'bg-white text-[#24211c] border-[#dcd7cb] hover:bg-[#f7f6f2]'
-                          }`}>
-                            <input
-                              type="radio"
-                              name="pengusulDomisiliRadio"
-                              value="PPS"
-                              checked={pengusulDomisili === 'PPS'}
-                              disabled={!isAdmin && !!editingNomination}
-                              onChange={() => {
-                                setPengusulDomisili('PPS');
-                                if (!pengusulAlamat || pengusulAlamat.trim() === '' || pengusulAlamat.includes('Luar')) {
-                                  setPengusulAlamat('Pondok Pesantren Sidogiri, Kraton, Pasuruan');
-                                }
-                              }}
-                              className="sr-only"
-                            />
-                            <span>PPS (Pondok Pesantren Sidogiri)</span>
-                          </label>
-
-                          <label className={`flex items-center space-x-2 px-3.5 py-2 rounded-xl border text-xs font-bold transition cursor-pointer ${
-                            pengusulDomisili === 'LPPS'
-                              ? 'bg-[#8a7c4c] text-white border-[#8a7c4c] shadow-2xs'
-                              : 'bg-white text-[#24211c] border-[#dcd7cb] hover:bg-[#f7f6f2]'
-                          }`}>
-                            <input
-                              type="radio"
-                              name="pengusulDomisiliRadio"
-                              value="LPPS"
-                              checked={pengusulDomisili === 'LPPS'}
-                              disabled={!isAdmin && !!editingNomination}
-                              onChange={() => {
-                                setPengusulDomisili('LPPS');
-                                if (pengusulAlamat === 'Pondok Pesantren Sidogiri, Kraton, Pasuruan') {
-                                  setPengusulAlamat('');
-                                }
-                              }}
-                              className="sr-only"
-                            />
-                            <span>LPPS (Luar Pondok Pesantren Sidogiri)</span>
-                          </label>
-                        </div>
+                        <input
+                          type="text"
+                          placeholder="Alamat domisili lengkap pengusul..."
+                          value={pengusulAlamat}
+                          readOnly={!isAdmin && !!editingNomination}
+                          onChange={(e) => setPengusulAlamat(e.target.value)}
+                          className="w-full px-3.5 py-2.5 bg-white border border-[#d8d2c5] rounded-xl text-sm text-[#24211c] placeholder:text-[#9b968c] focus:ring-2 focus:ring-[#8a7c4c]/20 focus:border-[#8a7c4c] focus:outline-none transition"
+                        />
                       </div>
 
-                      <div className={`grid grid-cols-1 ${isRantingCategory ? 'sm:grid-cols-1' : 'sm:grid-cols-2'} gap-3.5`}>
-                        {/* D. Alamat Pengusul */}
+                      {/* E. No. HP / WhatsApp Pengusul */}
+                      {!isRantingCategory && (
                         <div>
                           <label className="block text-xs font-bold text-[#24211c] mb-1.5">
-                            D. Alamat Pengusul
+                            E. No. HP / WhatsApp Pengusul {isAlumniCategory && <span className="text-rose-500">*</span>}
                           </label>
                           <input
                             type="text"
-                            placeholder="Alamat domisili lengkap pengusul..."
-                            value={pengusulAlamat}
+                            required={isAlumniCategory}
+                            placeholder="Contoh: 08123456789"
+                            value={pengusulPhone}
                             readOnly={!isAdmin && !!editingNomination}
-                            onChange={(e) => setPengusulAlamat(e.target.value)}
-                            className="w-full px-3.5 py-2.5 bg-white border border-[#dcd7cb] rounded-xl text-xs sm:text-sm text-[#24211c] focus:ring-2 focus:ring-[#8a7c4c]/20 focus:border-[#8a7c4c] focus:outline-none transition shadow-2xs"
+                            onChange={(e) => setPengusulPhone(e.target.value)}
+                            className="w-full px-3.5 py-2.5 bg-white border border-[#d8d2c5] rounded-xl text-sm text-[#24211c] font-mono placeholder:font-sans placeholder:text-[#9b968c] focus:ring-2 focus:ring-[#8a7c4c]/20 focus:border-[#8a7c4c] focus:outline-none transition"
                           />
                         </div>
-
-                        {/* E. No. HP / WhatsApp Pengusul (Wajib untuk Alumni, tidak diperlukan di form Ranting) */}
-                        {!isRantingCategory && (
-                          <div>
-                            <div className="flex items-center justify-between mb-1.5">
-                              <label className="block text-xs font-bold text-[#24211c]">
-                                E. No. HP / WhatsApp Pengusul {isAlumniCategory && <span className="text-rose-500">*</span>}
-                              </label>
-                              <span className="text-[10px] text-[#8a7c4c] font-semibold italic">
-                                (Otomatis sesuai akun login / aktif)
-                              </span>
-                            </div>
-                            <input
-                              type="text"
-                              required={isAlumniCategory}
-                              placeholder="Nomor WhatsApp pengusul (contoh: 08123456789)..."
-                              value={pengusulPhone}
-                              readOnly={!isAdmin && !!editingNomination}
-                              onChange={(e) => setPengusulPhone(e.target.value)}
-                              className="w-full px-3.5 py-2.5 bg-white border border-[#dcd7cb] rounded-xl text-xs sm:text-sm text-[#24211c] font-mono focus:ring-2 focus:ring-[#8a7c4c]/20 focus:border-[#8a7c4c] focus:outline-none transition shadow-2xs"
-                            />
-                          </div>
-                        )}
-                      </div>
+                      )}
                     </div>
                   </div>
                 );
@@ -3765,25 +3710,22 @@ export const NominationsView: React.FC<NominationsViewProps> = ({
 
                 if (isGuruSelected) {
                   return (
-                    <div className="bg-[#faf8f4] border border-[#e8e4da] rounded-2xl p-4 sm:p-5 space-y-4">
-                      <div className="flex flex-wrap items-center justify-between border-b border-[#e8e4da] pb-2.5 gap-2">
-                        <div className="flex items-center space-x-2 text-[#8a7c4c]">
+                    <div className="bg-[#faf8f4] border border-[#e6e1d5] rounded-2xl p-5 sm:p-6 space-y-5">
+                      <div className="flex items-center space-x-2.5 border-b border-[#e6e1d5] pb-3">
+                        <div className="w-7 h-7 rounded-lg bg-[#ede9df] text-[#8a7c4c] flex items-center justify-center shrink-0">
                           <IdCard className="w-4 h-4" />
-                          <h4 className="text-xs font-black uppercase tracking-wider">
-                            2. Identitas Pengusulan Guru (Mencakup 5 Identitas Lengkap)
-                          </h4>
                         </div>
-                        <span className="text-[10.5px] font-extrabold bg-[#ede9df] text-[#675c37] border border-[#c3b68b]/40 px-2.5 py-0.5 rounded-full">
-                          Peraturan Resmi: Wajib 5 Identitas Terstruktur
-                        </span>
+                        <h4 className="text-xs font-black uppercase tracking-wider text-[#24211c]">
+                          2. Identitas Pengusulan Guru (5 Identitas)
+                        </h4>
                       </div>
 
-                      <p className="text-xs text-[#5c5b57] leading-relaxed">
-                        Sesuai peraturan untuk penghargaan guru: mencantumkan <strong>5 identitas</strong> yang dari masing-masing identitas mencakup (<strong>id personalia</strong>, <strong>nama</strong>, <strong>dom/alamat</strong>, <strong>Jabatan</strong>). Seluruh kolom diurut dari atas ke bawah dengan panjang dan lebar kolom yang sama.
+                      <p className="text-xs text-[#646159] leading-relaxed">
+                        Cantumkan <strong>5 identitas guru</strong> yang mencakup ID personalia, nama, domisili/alamat, dan jabatan beserta kriteria penilaiannya.
                       </p>
 
                       {/* 5 Identitas Guru Diurut dari Atas ke Bawah */}
-                      <div className="space-y-4">
+                      <div className="space-y-5">
                         {[0, 1, 2, 3, 4].map((idx) => {
                           const numStr = String(idx + 1).padStart(2, '0');
                           const item = guruIdentitas[idx] || { idPersonalia: '', nama: '', domisiliAlamat: '', jabatan: '' };
@@ -3791,60 +3733,42 @@ export const NominationsView: React.FC<NominationsViewProps> = ({
                           return (
                             <div
                               key={idx}
-                              className="bg-white rounded-2xl p-4 sm:p-5 border border-[#dcd7cb] shadow-2xs space-y-4 transition hover:border-[#8a7c4c]/60"
+                              className="bg-white rounded-2xl p-5 sm:p-6 border border-[#e2ddd1] space-y-4 transition hover:border-[#8a7c4c]/50"
                             >
-                              {/* Header Identitas Sesuai Format Permintaan User: identitas 0X. mencakup ( id personalia , nama, dom/alamat, Jabatan ) */}
-                              <div className="flex items-center justify-between border-b border-[#f2eee3] pb-2.5">
-                                <div className="flex items-center space-x-2.5">
-                                  <span className="w-7 h-7 rounded-xl bg-[#8a7c4c] text-white text-xs font-black flex items-center justify-center shadow-2xs shrink-0">
-                                    {numStr}
-                                  </span>
-                                  <h5 className="text-xs sm:text-sm font-extrabold text-[#24211c] tracking-tight">
-                                    identitas {numStr}. mencakup ( id personalia , nama, dom/alamat, Jabatan )
-                                  </h5>
-                                </div>
-                                <span className="text-[10px] font-bold text-[#8a7c4c] bg-[#faf8f4] px-2.5 py-0.5 rounded-md border border-[#e8e4da] hidden sm:inline-block">
-                                  Figur Guru {numStr}
+                              <div className="flex items-center space-x-3 border-b border-[#f0ece1] pb-3">
+                                <span className="w-7 h-7 rounded-lg bg-[#8a7c4c] text-white text-xs font-black tabular-nums flex items-center justify-center shrink-0">
+                                  {numStr}
                                 </span>
+                                <h5 className="text-sm font-extrabold text-[#24211c] tracking-tight">
+                                  Identitas Guru {numStr}
+                                </h5>
                               </div>
 
-                              {/* Kolom-kolom diurut dari atas ke bawah dengan panjang kolom dan lebarnya sama persis */}
+                              {/* Kolom-kolom diurut dari atas ke bawah dengan panjang dan lebar sama */}
                               <div className="space-y-3.5">
-                                {/* 1. Kolom ID Personalia */}
                                 <div>
-                                  <div className="flex items-center justify-between mb-1.5">
-                                    <label className="block text-xs font-bold text-[#24211c]">
-                                      ID Personalia {idx === 0 && <span className="text-rose-500">*</span>}
-                                    </label>
-                                    <span className="text-[10px] text-[#7c7b77] italic font-medium">
-                                      Kolom ID Personalia (Panjang & lebar sama)
-                                    </span>
-                                  </div>
+                                  <label className="block text-xs font-bold text-[#24211c] mb-1.5">
+                                    ID Personalia {idx === 0 && <span className="text-rose-500">*</span>}
+                                  </label>
                                   <input
                                     type="text"
                                     required={idx === 0}
-                                    placeholder={`ID Personalia guru identitas ${numStr}... (contoh: IDP-MMU-${numStr})`}
+                                    placeholder={`ID Personalia guru ${numStr} (contoh: IDP-MMU-${numStr})`}
                                     value={item.idPersonalia}
                                     readOnly={!isAdmin && !!editingNomination}
                                     onChange={(e) => updateGuruIdentitas(idx, 'idPersonalia', e.target.value)}
-                                    className="w-full h-11 px-3.5 py-2.5 bg-[#faf8f4] border border-[#dcd7cb] rounded-xl text-xs sm:text-sm font-mono font-bold text-[#8a7c4c] focus:ring-2 focus:ring-[#8a7c4c]/20 focus:border-[#8a7c4c] focus:bg-white focus:outline-none transition shadow-2xs"
+                                    className="w-full h-11 px-3.5 py-2.5 bg-[#faf8f4] border border-[#d8d2c5] rounded-xl text-sm font-mono font-bold text-[#8a7c4c] placeholder:font-sans placeholder:font-normal placeholder:text-[#9b968c] focus:ring-2 focus:ring-[#8a7c4c]/20 focus:border-[#8a7c4c] focus:bg-white focus:outline-none transition"
                                   />
                                 </div>
 
-                                {/* 2. Kolom Nama */}
                                 <div>
-                                  <div className="flex items-center justify-between mb-1.5">
-                                    <label className="block text-xs font-bold text-[#24211c]">
-                                      Nama {idx === 0 && <span className="text-rose-500">*</span>}
-                                    </label>
-                                    <span className="text-[10px] text-[#7c7b77] italic font-medium">
-                                      Kolom Nama (Panjang & lebar sama)
-                                    </span>
-                                  </div>
+                                  <label className="block text-xs font-bold text-[#24211c] mb-1.5">
+                                    Nama {idx === 0 && <span className="text-rose-500">*</span>}
+                                  </label>
                                   <input
                                     type="text"
                                     required={idx === 0}
-                                    placeholder={`Nama lengkap figur guru identitas ${numStr}...`}
+                                    placeholder={`Nama lengkap guru ${numStr}...`}
                                     value={item.nama}
                                     readOnly={!isAdmin && !!editingNomination}
                                     onChange={(e) => {
@@ -3853,101 +3777,88 @@ export const NominationsView: React.FC<NominationsViewProps> = ({
                                         setCandidateName(e.target.value);
                                       }
                                     }}
-                                    className="w-full h-11 px-3.5 py-2.5 bg-[#faf8f4] border border-[#dcd7cb] rounded-xl text-xs sm:text-sm font-semibold text-[#24211c] focus:ring-2 focus:ring-[#8a7c4c]/20 focus:border-[#8a7c4c] focus:bg-white focus:outline-none transition shadow-2xs"
+                                    className="w-full h-11 px-3.5 py-2.5 bg-[#faf8f4] border border-[#d8d2c5] rounded-xl text-sm font-semibold text-[#24211c] placeholder:font-normal placeholder:text-[#9b968c] focus:ring-2 focus:ring-[#8a7c4c]/20 focus:border-[#8a7c4c] focus:bg-white focus:outline-none transition"
                                   />
                                 </div>
 
-                                {/* 3. Kolom Dom/Alamat */}
                                 <div>
-                                  <div className="flex items-center justify-between mb-1.5">
-                                    <label className="block text-xs font-bold text-[#24211c]">
-                                      Dom / Alamat {idx === 0 && <span className="text-rose-500">*</span>}
-                                    </label>
-                                    <span className="text-[10px] text-[#7c7b77] italic font-medium">
-                                      Kolom Dom/Alamat (Panjang & lebar sama)
-                                    </span>
-                                  </div>
+                                  <label className="block text-xs font-bold text-[#24211c] mb-1.5">
+                                    Domisili / Alamat {idx === 0 && <span className="text-rose-500">*</span>}
+                                  </label>
                                   <input
                                     type="text"
                                     required={idx === 0}
-                                    placeholder={`Domisili atau alamat lengkap figur guru identitas ${numStr}...`}
+                                    placeholder={`Domisili atau alamat lengkap guru ${numStr}...`}
                                     value={item.domisiliAlamat}
                                     readOnly={!isAdmin && !!editingNomination}
                                     onChange={(e) => updateGuruIdentitas(idx, 'domisiliAlamat', e.target.value)}
-                                    className="w-full h-11 px-3.5 py-2.5 bg-[#faf8f4] border border-[#dcd7cb] rounded-xl text-xs sm:text-sm text-[#24211c] focus:ring-2 focus:ring-[#8a7c4c]/20 focus:border-[#8a7c4c] focus:bg-white focus:outline-none transition shadow-2xs"
+                                    className="w-full h-11 px-3.5 py-2.5 bg-[#faf8f4] border border-[#d8d2c5] rounded-xl text-sm text-[#24211c] placeholder:text-[#9b968c] focus:ring-2 focus:ring-[#8a7c4c]/20 focus:border-[#8a7c4c] focus:bg-white focus:outline-none transition"
                                   />
                                 </div>
 
-                                {/* 4. Kolom Jabatan */}
                                 <div>
-                                  <div className="flex items-center justify-between mb-1.5">
-                                    <label className="block text-xs font-bold text-[#24211c]">
-                                      Jabatan {idx === 0 && <span className="text-rose-500">*</span>}
-                                    </label>
-                                    <span className="text-[10px] text-[#7c7b77] italic font-medium">
-                                      Kolom Jabatan (Panjang & lebar sama)
-                                    </span>
-                                  </div>
+                                  <label className="block text-xs font-bold text-[#24211c] mb-1.5">
+                                    Jabatan {idx === 0 && <span className="text-rose-500">*</span>}
+                                  </label>
                                   <input
                                     type="text"
                                     required={idx === 0}
-                                    placeholder={`Jabatan pengajaran / kepengurusan guru identitas ${numStr}...`}
+                                    placeholder={`Jabatan pengajaran / kepengurusan guru ${numStr}...`}
                                     value={item.jabatan}
                                     readOnly={!isAdmin && !!editingNomination}
                                     onChange={(e) => updateGuruIdentitas(idx, 'jabatan', e.target.value)}
-                                    className="w-full h-11 px-3.5 py-2.5 bg-[#faf8f4] border border-[#dcd7cb] rounded-xl text-xs sm:text-sm text-[#24211c] focus:ring-2 focus:ring-[#8a7c4c]/20 focus:border-[#8a7c4c] focus:bg-white focus:outline-none transition shadow-2xs"
+                                    className="w-full h-11 px-3.5 py-2.5 bg-[#faf8f4] border border-[#d8d2c5] rounded-xl text-sm text-[#24211c] placeholder:text-[#9b968c] focus:ring-2 focus:ring-[#8a7c4c]/20 focus:border-[#8a7c4c] focus:bg-white focus:outline-none transition"
                                   />
                                 </div>
 
-                                {/* Kriteria & Alasan Penilaian Resmi Khusus Guru Identitas {numStr} */}
-                                <div className="mt-4 pt-3.5 border-t border-[#dcd7cb] bg-[#f7f5ef] -mx-4 -mb-4 sm:-mx-5 sm:-mb-5 p-4 sm:p-5 rounded-b-2xl space-y-3">
+                                {/* Kriteria & Alasan Penilaian Guru */}
+                                <div className="mt-5 pt-4 border-t border-[#e8e4da] space-y-3.5">
                                   <div className="flex flex-wrap items-center justify-between gap-2">
                                     <div className="flex items-center space-x-2 text-[#8a7c4c]">
                                       <CheckSquare className="w-4 h-4 shrink-0" />
                                       <h5 className="text-xs font-black uppercase tracking-wider text-[#24211c]">
-                                        Kriteria & Alasan Penilaian Resmi: Identitas {numStr} {item.nama ? `(${item.nama})` : ''}
+                                        Kriteria Penilaian Identitas {numStr} {item.nama ? `(${item.nama})` : ''}
                                       </h5>
                                     </div>
-                                    <div className="flex items-center space-x-1.5">
+                                    <div className="flex items-center space-x-2">
                                       {isAdmin && (
                                         <>
                                           <button
                                             type="button"
                                             onClick={() => checkAllGuru(idx)}
-                                            className="text-[10px] font-bold px-2 py-0.5 rounded-md bg-[#ede9df] hover:bg-[#e2ded2] text-[#675c37] border border-[#c3b68b]/40 cursor-pointer transition shadow-2xs"
+                                            className="text-[11px] font-bold px-2.5 py-1 rounded-lg bg-[#ede9df] hover:bg-[#e2ded2] text-[#675c37] border border-[#c3b68b]/40 cursor-pointer transition"
                                           >
-                                            ✓ Centang Semua
+                                            Centang Semua
                                           </button>
                                           <button
                                             type="button"
                                             onClick={() => uncheckAllGuru(idx)}
-                                            className="text-[10px] font-bold px-2 py-0.5 rounded-md bg-white hover:bg-slate-100 text-slate-600 border border-slate-300 cursor-pointer transition shadow-2xs"
+                                            className="text-[11px] font-bold px-2.5 py-1 rounded-lg bg-white hover:bg-[#f5f2ea] text-[#5c5952] border border-[#d8d2c5] cursor-pointer transition"
                                           >
-                                            ✕ Reset
+                                            Reset
                                           </button>
                                         </>
                                       )}
-                                      <span className="text-[10.5px] font-bold bg-[#ede9df] text-[#675c37] border border-[#c3b68b]/40 px-2.5 py-0.5 rounded-full">
-                                        Tercentang: {GURU_CRITERIA_LIST.filter((c) => !!item.checklist?.[c.id]).length} / 13 Kriteria
+                                      <span className="text-xs font-bold text-[#675c37] tabular-nums">
+                                        {GURU_CRITERIA_LIST.filter((c) => !!item.checklist?.[c.id]).length} / 13 kriteria
                                       </span>
                                     </div>
                                   </div>
 
-                                  {/* 13 Checklist Kriteria Resmi Guru */}
-                                  <div className="bg-white p-3.5 rounded-xl border border-[#dcd7cb] shadow-2xs space-y-2">
-                                    <span className="font-extrabold text-[11px] text-[#24211c] block border-b border-[#f2eee3] pb-1.5">
-                                      1. KRITERIA / ALASAN YANG DINILAI (13 POIN RESMI ASATIDZ / GURU)
+                                  <div className="bg-[#faf8f4] p-4 rounded-xl border border-[#e6e1d5] space-y-2">
+                                    <span className="font-extrabold text-[11px] uppercase tracking-wide text-[#675c37] block border-b border-[#e6e1d5] pb-2">
+                                      1. Kriteria / Alasan yang Dinilai
                                     </span>
-                                    <div className="space-y-2.5 pt-1 text-xs">
+                                    <div className="space-y-1.5 pt-1 text-xs">
                                       {GURU_CRITERIA_LIST.map((crit) => (
-                                        <label key={crit.id} className="flex items-start space-x-2.5 cursor-pointer select-none">
+                                        <label key={crit.id} className="flex items-start space-x-2.5 cursor-pointer select-none rounded-lg px-2 py-1.5 -mx-2 hover:bg-white transition">
                                           <input
                                             type="checkbox"
                                             checked={!!item.checklist?.[crit.id]}
                                             onChange={() => toggleGuruChecklist(idx, crit.id)}
                                             className="w-4 h-4 rounded text-[#8a7c4c] focus:ring-[#8a7c4c] accent-[#8a7c4c] cursor-pointer mt-0.5 shrink-0"
                                           />
-                                          <span className="text-slate-800 leading-snug font-medium text-xs">
+                                          <span className="text-[#24211c] leading-relaxed font-medium text-xs">
                                             {crit.label}
                                           </span>
                                         </label>
@@ -3955,23 +3866,17 @@ export const NominationsView: React.FC<NominationsViewProps> = ({
                                     </div>
                                   </div>
 
-                                  {/* 2. LAIN-LAIN (Catatan Tambahan untuk Guru {numStr}) */}
-                                  <div className="bg-white p-3.5 rounded-xl border border-[#dcd7cb] shadow-2xs space-y-1.5">
-                                    <div className="flex items-center justify-between">
-                                      <label className="block font-extrabold text-[11px] text-[#24211c]">
-                                        2. LAIN-LAIN (Catatan Tambahan untuk Identitas {numStr}):
-                                      </label>
-                                      <span className="text-[10px] text-[#8a7c4c] font-semibold italic">
-                                        Kolom isian bebas (dapat diedit)
-                                      </span>
-                                    </div>
+                                  <div>
+                                    <label className="block font-bold text-xs text-[#24211c] mb-1.5">
+                                      2. Lain-lain (Catatan Tambahan Identitas {numStr})
+                                    </label>
                                     <textarea
                                       rows={2}
-                                      placeholder={`Catatan tambahan pertimbangan khusus untuk asatidz/guru identitas ${numStr}...`}
+                                      placeholder={`Catatan tambahan pertimbangan untuk guru identitas ${numStr}...`}
                                       value={item.lainLainNote || ''}
                                       readOnly={!isAdmin && !!editingNomination}
                                       onChange={(e) => updateGuruIdentitas(idx, 'lainLainNote', e.target.value)}
-                                      className="w-full px-3 py-2 bg-slate-50 border border-[#dcd7cb] rounded-xl text-xs text-[#24211c] focus:ring-2 focus:ring-[#8a7c4c]/20 focus:bg-white focus:outline-none transition shadow-2xs resize-none"
+                                      className="w-full px-3.5 py-2.5 bg-[#faf8f4] border border-[#d8d2c5] rounded-xl text-xs text-[#24211c] placeholder:text-[#9b968c] focus:ring-2 focus:ring-[#8a7c4c]/20 focus:border-[#8a7c4c] focus:bg-white focus:outline-none transition resize-none"
                                     />
                                   </div>
                                 </div>
@@ -3991,29 +3896,26 @@ export const NominationsView: React.FC<NominationsViewProps> = ({
                   const categoryTitleDisplay = isCurrentSantri ? 'Penghargaan Santri Terbaik' : 'Penghargaan Murid Terbaik';
                   const activeCriteriaList = isCurrentSantri ? SANTRI_CRITERIA_LIST : MURID_CRITERIA_LIST;
                   const criteriaTitleSection = isCurrentSantri
-                    ? '1. KRITERIA & KETERTIBAN SANTRI (4 POIN RESMI SANTRI MUKIM)'
-                    : '1. PRESTASI AKADEMIK MADRASAH MMU (3 POIN RESMI MURID MMU)';
+                    ? '1. Kriteria & Ketertiban Santri'
+                    : '1. Prestasi Akademik Madrasah MMU';
 
                   return (
-                    <div className="bg-[#faf8f4] border border-[#e8e4da] rounded-2xl p-4 sm:p-5 space-y-4">
-                      <div className="flex flex-wrap items-center justify-between border-b border-[#e8e4da] pb-2.5 gap-2">
-                        <div className="flex items-center space-x-2 text-[#8a7c4c]">
+                    <div className="bg-[#faf8f4] border border-[#e6e1d5] rounded-2xl p-5 sm:p-6 space-y-5">
+                      <div className="flex items-center space-x-2.5 border-b border-[#e6e1d5] pb-3">
+                        <div className="w-7 h-7 rounded-lg bg-[#ede9df] text-[#8a7c4c] flex items-center justify-center shrink-0">
                           <GraduationCap className="w-4 h-4" />
-                          <h4 className="text-xs font-black uppercase tracking-wider">
-                            2. Identitas Pengusulan Calon: {categoryTitleDisplay} (Mencakup 2 Identitas Lengkap)
-                          </h4>
                         </div>
-                        <span className="text-[10.5px] font-extrabold bg-[#ede9df] text-[#675c37] border border-[#c3b68b]/40 px-2.5 py-0.5 rounded-full">
-                          Peraturan Resmi: Wajib 2 Identitas Terstruktur
-                        </span>
+                        <h4 className="text-xs font-black uppercase tracking-wider text-[#24211c]">
+                          2. Identitas Pengusulan Calon: {categoryTitleDisplay} (2 Identitas)
+                        </h4>
                       </div>
 
-                      <p className="text-xs text-[#5c5b57] leading-relaxed">
-                        Sesuai peraturan untuk {categoryTitleDisplay.toLowerCase()}: mencantumkan <strong>2 identitas</strong> yang dari masing-masing identitas mencakup (<strong>id personalia</strong>, <strong>nama</strong>, <strong>dom/alamat</strong>), <strong>nilai imda I, II &amp; semester I untuk tingkat 'Aly</strong>, <strong>presensi kehadiran</strong>, serta <strong>kriteria &amp; alasan penilaian resmi</strong> sebagai syarat dari masing-masing identitas. Seluruh kolom diurut dari atas ke bawah dengan panjang dan lebar kolom yang sama.
+                      <p className="text-xs text-[#646159] leading-relaxed">
+                        Cantumkan <strong>2 identitas</strong> beserta nilai, presensi kehadiran, serta kriteria penilaian masing-masing calon.
                       </p>
 
                       {/* 2 Identitas Santri / Murid Diurut dari Atas ke Bawah */}
-                      <div className="space-y-4">
+                      <div className="space-y-5">
                         {[0, 1].map((idx) => {
                           const numStr = String(idx + 1).padStart(2, '0');
                           const item = santriMuridIdentitas[idx] || {
@@ -4031,60 +3933,42 @@ export const NominationsView: React.FC<NominationsViewProps> = ({
                           return (
                             <div
                               key={idx}
-                              className="bg-white rounded-2xl p-4 sm:p-5 border border-[#dcd7cb] shadow-2xs space-y-4 transition hover:border-[#8a7c4c]/60"
+                              className="bg-white rounded-2xl p-5 sm:p-6 border border-[#e2ddd1] space-y-4 transition hover:border-[#8a7c4c]/50"
                             >
-                              {/* Header Identitas */}
-                              <div className="flex items-center justify-between border-b border-[#f2eee3] pb-2.5">
-                                <div className="flex items-center space-x-2.5">
-                                  <span className="w-7 h-7 rounded-xl bg-[#8a7c4c] text-white text-xs font-black flex items-center justify-center shadow-2xs shrink-0">
-                                    {numStr}
-                                  </span>
-                                  <h5 className="text-xs sm:text-sm font-extrabold text-[#24211c] tracking-tight">
-                                    identitas {numStr}. mencakup ( id personalia , nama, dom/alamat ) &amp; syarat prestasi
-                                  </h5>
-                                </div>
-                                <span className="text-[10px] font-bold text-[#8a7c4c] bg-[#faf8f4] px-2.5 py-0.5 rounded-md border border-[#e8e4da] hidden sm:inline-block">
-                                  Figur Calon {numStr}
+                              <div className="flex items-center space-x-3 border-b border-[#f0ece1] pb-3">
+                                <span className="w-7 h-7 rounded-lg bg-[#8a7c4c] text-white text-xs font-black tabular-nums flex items-center justify-center shrink-0">
+                                  {numStr}
                                 </span>
+                                <h5 className="text-sm font-extrabold text-[#24211c] tracking-tight">
+                                  Identitas Calon {numStr}
+                                </h5>
                               </div>
 
-                              {/* Kolom-kolom diurut dari atas ke bawah dengan panjang kolom dan lebarnya sama persis */}
+                              {/* Kolom-kolom diurut dari atas ke bawah dengan panjang dan lebar sama */}
                               <div className="space-y-3.5">
-                                {/* 1. Kolom ID Personalia */}
                                 <div>
-                                  <div className="flex items-center justify-between mb-1.5">
-                                    <label className="block text-xs font-bold text-[#24211c]">
-                                      ID Personalia {idx === 0 && <span className="text-rose-500">*</span>}
-                                    </label>
-                                    <span className="text-[10px] text-[#7c7b77] italic font-medium">
-                                      Kolom ID Personalia (Panjang &amp; lebar sama)
-                                    </span>
-                                  </div>
+                                  <label className="block text-xs font-bold text-[#24211c] mb-1.5">
+                                    ID Personalia {idx === 0 && <span className="text-rose-500">*</span>}
+                                  </label>
                                   <input
                                     type="text"
                                     required={idx === 0}
-                                    placeholder={`ID Personalia santri/murid identitas ${numStr}... (contoh: IDP-MMU-${numStr})`}
+                                    placeholder={`ID Personalia santri/murid ${numStr} (contoh: IDP-MMU-${numStr})`}
                                     value={item.idPersonalia}
                                     readOnly={!isAdmin && !!editingNomination}
                                     onChange={(e) => updateSantriMuridIdentitas(idx, 'idPersonalia', e.target.value)}
-                                    className="w-full h-11 px-3.5 py-2.5 bg-[#faf8f4] border border-[#dcd7cb] rounded-xl text-xs sm:text-sm font-mono font-bold text-[#8a7c4c] focus:ring-2 focus:ring-[#8a7c4c]/20 focus:border-[#8a7c4c] focus:bg-white focus:outline-none transition shadow-2xs"
+                                    className="w-full h-11 px-3.5 py-2.5 bg-[#faf8f4] border border-[#d8d2c5] rounded-xl text-sm font-mono font-bold text-[#8a7c4c] placeholder:font-sans placeholder:font-normal placeholder:text-[#9b968c] focus:ring-2 focus:ring-[#8a7c4c]/20 focus:border-[#8a7c4c] focus:bg-white focus:outline-none transition"
                                   />
                                 </div>
 
-                                {/* 2. Kolom Nama */}
                                 <div>
-                                  <div className="flex items-center justify-between mb-1.5">
-                                    <label className="block text-xs font-bold text-[#24211c]">
-                                      Nama {idx === 0 && <span className="text-rose-500">*</span>}
-                                    </label>
-                                    <span className="text-[10px] text-[#7c7b77] italic font-medium">
-                                      Kolom Nama (Panjang &amp; lebar sama)
-                                    </span>
-                                  </div>
+                                  <label className="block text-xs font-bold text-[#24211c] mb-1.5">
+                                    Nama {idx === 0 && <span className="text-rose-500">*</span>}
+                                  </label>
                                   <input
                                     type="text"
                                     required={idx === 0}
-                                    placeholder={`Nama lengkap santri/murid identitas ${numStr}...`}
+                                    placeholder={`Nama lengkap santri/murid ${numStr}...`}
                                     value={item.nama}
                                     readOnly={!isAdmin && !!editingNomination}
                                     onChange={(e) => {
@@ -4093,55 +3977,39 @@ export const NominationsView: React.FC<NominationsViewProps> = ({
                                         setCandidateName(e.target.value);
                                       }
                                     }}
-                                    className="w-full h-11 px-3.5 py-2.5 bg-[#faf8f4] border border-[#dcd7cb] rounded-xl text-xs sm:text-sm font-semibold text-[#24211c] focus:ring-2 focus:ring-[#8a7c4c]/20 focus:border-[#8a7c4c] focus:bg-white focus:outline-none transition shadow-2xs"
+                                    className="w-full h-11 px-3.5 py-2.5 bg-[#faf8f4] border border-[#d8d2c5] rounded-xl text-sm font-semibold text-[#24211c] placeholder:font-normal placeholder:text-[#9b968c] focus:ring-2 focus:ring-[#8a7c4c]/20 focus:border-[#8a7c4c] focus:bg-white focus:outline-none transition"
                                   />
                                 </div>
 
-                                {/* 3. Kolom Dom/Alamat */}
                                 <div>
-                                  <div className="flex items-center justify-between mb-1.5">
-                                    <label className="block text-xs font-bold text-[#24211c]">
-                                      Dom / Alamat {idx === 0 && <span className="text-rose-500">*</span>}
-                                    </label>
-                                    <span className="text-[10px] text-[#7c7b77] italic font-medium">
-                                      Kolom Dom/Alamat (Panjang &amp; lebar sama)
-                                    </span>
-                                  </div>
+                                  <label className="block text-xs font-bold text-[#24211c] mb-1.5">
+                                    Domisili / Alamat {idx === 0 && <span className="text-rose-500">*</span>}
+                                  </label>
                                   <input
                                     type="text"
                                     required={idx === 0}
-                                    placeholder={`Domisili atau alamat lengkap santri/murid identitas ${numStr}...`}
+                                    placeholder={`Domisili atau alamat lengkap santri/murid ${numStr}...`}
                                     value={item.domisiliAlamat}
                                     readOnly={!isAdmin && !!editingNomination}
                                     onChange={(e) => updateSantriMuridIdentitas(idx, 'domisiliAlamat', e.target.value)}
-                                    className="w-full h-11 px-3.5 py-2.5 bg-[#faf8f4] border border-[#dcd7cb] rounded-xl text-xs sm:text-sm text-[#24211c] focus:ring-2 focus:ring-[#8a7c4c]/20 focus:border-[#8a7c4c] focus:bg-white focus:outline-none transition shadow-2xs"
+                                    className="w-full h-11 px-3.5 py-2.5 bg-[#faf8f4] border border-[#d8d2c5] rounded-xl text-sm text-[#24211c] placeholder:text-[#9b968c] focus:ring-2 focus:ring-[#8a7c4c]/20 focus:border-[#8a7c4c] focus:bg-white focus:outline-none transition"
                                   />
                                 </div>
 
-                                {/* Syarat Nilai Imda I, II & Semester I untuk Tingkat 'Aly serta Presensi Kehadiran & Kriteria Resmi sebagai syarat identitas {numStr} */}
-                                <div className="mt-4 pt-3.5 border-t border-[#dcd7cb] bg-[#f7f5ef] -mx-4 -mb-4 sm:-mx-5 sm:-mb-5 p-4 sm:p-5 rounded-b-2xl space-y-3.5">
-                                  <div className="flex flex-wrap items-center justify-between gap-2">
-                                    <div className="flex items-center space-x-2 text-[#8a7c4c]">
-                                      <ClipboardCheck className="w-4 h-4 shrink-0" />
-                                      <h5 className="text-xs font-black uppercase tracking-wider text-[#24211c]">
-                                        Syarat Penilaian: Nilai Imda &amp; Presensi Identitas {numStr} {item.nama ? `(${item.nama})` : ''}
-                                      </h5>
-                                    </div>
-                                    <span className="text-[10px] font-bold bg-[#ede9df] text-[#675c37] border border-[#c3b68b]/40 px-2.5 py-0.5 rounded-full">
-                                      Syarat Wajib Identitas {numStr}
-                                    </span>
+                                {/* Syarat Nilai Imda & Presensi */}
+                                <div className="mt-5 pt-4 border-t border-[#e8e4da] space-y-4">
+                                  <div className="flex items-center space-x-2 text-[#8a7c4c]">
+                                    <ClipboardCheck className="w-4 h-4 shrink-0" />
+                                    <h5 className="text-xs font-black uppercase tracking-wider text-[#24211c]">
+                                      Nilai &amp; Presensi Identitas {numStr} {item.nama ? `(${item.nama})` : ''}
+                                    </h5>
                                   </div>
 
-                                  {/* Pilihan Jenjang Pendidikan: Aliyah vs Tsanawiyah / Ibtidaiyah / Idadiyah */}
-                                  <div className="bg-white p-3.5 rounded-xl border border-[#dcd7cb] shadow-2xs space-y-2">
-                                    <div className="flex flex-wrap items-center justify-between gap-1.5">
-                                      <label className="block text-xs font-bold text-[#24211c]">
-                                        Pilih Jenjang / Tingkat Pendidikan Identitas {numStr}:
-                                      </label>
-                                      <span className="text-[10px] font-bold text-[#8a7c4c] bg-[#faf8f4] px-2 py-0.5 rounded border border-[#e8e4da]">
-                                        Tingkat Aktif: {item.jenjangTingkat || 'Aliyah'}
-                                      </span>
-                                    </div>
+                                  {/* Pilihan Jenjang Pendidikan */}
+                                  <div className="space-y-2">
+                                    <label className="block text-xs font-bold text-[#24211c]">
+                                      Jenjang / Tingkat Pendidikan
+                                    </label>
                                     <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
                                       {(['Aliyah', 'Tsanawiyah', 'Ibtidaiyah', 'Idadiyah'] as const).map((jenjang) => {
                                         const isSelected = (item.jenjangTingkat || 'Aliyah') === jenjang;
@@ -4151,10 +4019,10 @@ export const NominationsView: React.FC<NominationsViewProps> = ({
                                             type="button"
                                             disabled={!isAdmin && !!editingNomination}
                                             onClick={() => updateSantriMuridIdentitas(idx, 'jenjangTingkat', jenjang)}
-                                            className={`px-3 py-2 rounded-xl border text-xs font-bold transition text-center cursor-pointer shadow-2xs ${
+                                            className={`px-3 py-2.5 rounded-xl border text-xs font-bold transition text-center cursor-pointer ${
                                               isSelected
                                                 ? 'bg-[#8a7c4c] text-white border-[#8a7c4c]'
-                                                : 'bg-[#faf8f4] text-[#24211c] border-[#dcd7cb] hover:bg-[#ede9df]'
+                                                : 'bg-[#faf8f4] text-[#24211c] border-[#d8d2c5] hover:bg-[#ede9df]'
                                             }`}
                                           >
                                             {jenjang === 'Aliyah' ? "Aliyah (Tingkat 'Aly)" : jenjang}
@@ -4162,24 +4030,15 @@ export const NominationsView: React.FC<NominationsViewProps> = ({
                                         );
                                       })}
                                     </div>
-                                    <p className="text-[10.5px] text-[#7c7b77] italic leading-relaxed pt-0.5">
-                                      * Ketentuan Resmi: Jika <strong>Aliyah</strong> maka menampilkan kolom <strong>Nilai Semester I</strong> dan <strong>Presensi Kehadiran</strong>. Jika <strong>Tsanawiyah, Ibtidaiyah, atau Idadiyah</strong> maka menampilkan kolom <strong>Nilai Imda I</strong>, <strong>Nilai Imda II</strong>, serta <strong>Presensi Kehadiran</strong>.
-                                    </p>
                                   </div>
 
-                                  {/* Kolom Nilai & Presensi Kondisional Sesuai Jenjang */}
+                                  {/* Kolom Nilai & Presensi Kondisional */}
                                   {(item.jenjangTingkat || 'Aliyah') === 'Aliyah' ? (
-                                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-                                      {/* 1. Nilai Semester I untuk Tingkat 'Aly / Aliyah */}
+                                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                                       <div>
-                                        <div className="flex items-center justify-between mb-1.5">
-                                          <label className="block text-xs font-bold text-[#24211c]">
-                                            Nilai Semester I (Tingkat 'Aly / Aliyah) {idx === 0 && <span className="text-rose-500">*</span>}
-                                          </label>
-                                          <span className="text-[10px] text-[#7c7b77] italic font-medium">
-                                            Syarat Aliyah
-                                          </span>
-                                        </div>
+                                        <label className="block text-xs font-bold text-[#24211c] mb-1.5">
+                                          Nilai Semester I (Tingkat 'Aly) {idx === 0 && <span className="text-rose-500">*</span>}
+                                        </label>
                                         <input
                                           type="text"
                                           required={idx === 0}
@@ -4187,20 +4046,14 @@ export const NominationsView: React.FC<NominationsViewProps> = ({
                                           value={item.nilaiSemester1Aly}
                                           readOnly={!isAdmin && !!editingNomination}
                                           onChange={(e) => updateSantriMuridIdentitas(idx, 'nilaiSemester1Aly', e.target.value)}
-                                          className="w-full h-11 px-3.5 py-2.5 bg-white border border-[#dcd7cb] rounded-xl text-xs sm:text-sm font-semibold text-[#8a7c4c] focus:ring-2 focus:ring-[#8a7c4c]/20 focus:border-[#8a7c4c] focus:outline-none transition shadow-2xs"
+                                          className="w-full h-11 px-3.5 py-2.5 bg-[#faf8f4] border border-[#d8d2c5] rounded-xl text-sm font-semibold text-[#8a7c4c] placeholder:font-normal placeholder:text-[#9b968c] focus:ring-2 focus:ring-[#8a7c4c]/20 focus:border-[#8a7c4c] focus:bg-white focus:outline-none transition"
                                         />
                                       </div>
 
-                                      {/* 2. Presensi Kehadiran */}
                                       <div>
-                                        <div className="flex items-center justify-between mb-1.5">
-                                          <label className="block text-xs font-bold text-[#24211c]">
-                                            Presensi Kehadiran {idx === 0 && <span className="text-rose-500">*</span>}
-                                          </label>
-                                          <span className="text-[10px] text-[#7c7b77] italic font-medium">
-                                            Kehadiran / Presensi
-                                          </span>
-                                        </div>
+                                        <label className="block text-xs font-bold text-[#24211c] mb-1.5">
+                                          Presensi Kehadiran {idx === 0 && <span className="text-rose-500">*</span>}
+                                        </label>
                                         <input
                                           type="text"
                                           required={idx === 0}
@@ -4208,22 +4061,16 @@ export const NominationsView: React.FC<NominationsViewProps> = ({
                                           value={item.presensiKehadiran}
                                           readOnly={!isAdmin && !!editingNomination}
                                           onChange={(e) => updateSantriMuridIdentitas(idx, 'presensiKehadiran', e.target.value)}
-                                          className="w-full h-11 px-3.5 py-2.5 bg-white border border-[#dcd7cb] rounded-xl text-xs sm:text-sm font-semibold text-[#8a7c4c] focus:ring-2 focus:ring-[#8a7c4c]/20 focus:border-[#8a7c4c] focus:outline-none transition shadow-2xs"
+                                          className="w-full h-11 px-3.5 py-2.5 bg-[#faf8f4] border border-[#d8d2c5] rounded-xl text-sm font-semibold text-[#8a7c4c] placeholder:font-normal placeholder:text-[#9b968c] focus:ring-2 focus:ring-[#8a7c4c]/20 focus:border-[#8a7c4c] focus:bg-white focus:outline-none transition"
                                         />
                                       </div>
                                     </div>
                                   ) : (
-                                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
-                                      {/* 1. Nilai Imda I */}
+                                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
                                       <div>
-                                        <div className="flex items-center justify-between mb-1.5">
-                                          <label className="block text-xs font-bold text-[#24211c]">
-                                            Nilai Imda I {idx === 0 && <span className="text-rose-500">*</span>}
-                                          </label>
-                                          <span className="text-[10px] text-[#7c7b77] italic font-medium">
-                                            Syarat Imda I
-                                          </span>
-                                        </div>
+                                        <label className="block text-xs font-bold text-[#24211c] mb-1.5">
+                                          Nilai Imda I {idx === 0 && <span className="text-rose-500">*</span>}
+                                        </label>
                                         <input
                                           type="text"
                                           required={idx === 0}
@@ -4231,20 +4078,14 @@ export const NominationsView: React.FC<NominationsViewProps> = ({
                                           value={item.nilaiImda1}
                                           readOnly={!isAdmin && !!editingNomination}
                                           onChange={(e) => updateSantriMuridIdentitas(idx, 'nilaiImda1', e.target.value)}
-                                          className="w-full h-11 px-3.5 py-2.5 bg-white border border-[#dcd7cb] rounded-xl text-xs sm:text-sm font-semibold text-[#8a7c4c] focus:ring-2 focus:ring-[#8a7c4c]/20 focus:border-[#8a7c4c] focus:outline-none transition shadow-2xs"
+                                          className="w-full h-11 px-3.5 py-2.5 bg-[#faf8f4] border border-[#d8d2c5] rounded-xl text-sm font-semibold text-[#8a7c4c] placeholder:font-normal placeholder:text-[#9b968c] focus:ring-2 focus:ring-[#8a7c4c]/20 focus:border-[#8a7c4c] focus:bg-white focus:outline-none transition"
                                         />
                                       </div>
 
-                                      {/* 2. Nilai Imda II */}
                                       <div>
-                                        <div className="flex items-center justify-between mb-1.5">
-                                          <label className="block text-xs font-bold text-[#24211c]">
-                                            Nilai Imda II {idx === 0 && <span className="text-rose-500">*</span>}
-                                          </label>
-                                          <span className="text-[10px] text-[#7c7b77] italic font-medium">
-                                            Syarat Imda II
-                                          </span>
-                                        </div>
+                                        <label className="block text-xs font-bold text-[#24211c] mb-1.5">
+                                          Nilai Imda II {idx === 0 && <span className="text-rose-500">*</span>}
+                                        </label>
                                         <input
                                           type="text"
                                           required={idx === 0}
@@ -4252,20 +4093,14 @@ export const NominationsView: React.FC<NominationsViewProps> = ({
                                           value={item.nilaiImda2}
                                           readOnly={!isAdmin && !!editingNomination}
                                           onChange={(e) => updateSantriMuridIdentitas(idx, 'nilaiImda2', e.target.value)}
-                                          className="w-full h-11 px-3.5 py-2.5 bg-white border border-[#dcd7cb] rounded-xl text-xs sm:text-sm font-semibold text-[#8a7c4c] focus:ring-2 focus:ring-[#8a7c4c]/20 focus:border-[#8a7c4c] focus:outline-none transition shadow-2xs"
+                                          className="w-full h-11 px-3.5 py-2.5 bg-[#faf8f4] border border-[#d8d2c5] rounded-xl text-sm font-semibold text-[#8a7c4c] placeholder:font-normal placeholder:text-[#9b968c] focus:ring-2 focus:ring-[#8a7c4c]/20 focus:border-[#8a7c4c] focus:bg-white focus:outline-none transition"
                                         />
                                       </div>
 
-                                      {/* 3. Presensi Hadir */}
                                       <div>
-                                        <div className="flex items-center justify-between mb-1.5">
-                                          <label className="block text-xs font-bold text-[#24211c]">
-                                            Presensi Hadir {idx === 0 && <span className="text-rose-500">*</span>}
-                                          </label>
-                                          <span className="text-[10px] text-[#7c7b77] italic font-medium">
-                                            Presensi Hadir
-                                          </span>
-                                        </div>
+                                        <label className="block text-xs font-bold text-[#24211c] mb-1.5">
+                                          Presensi Hadir {idx === 0 && <span className="text-rose-500">*</span>}
+                                        </label>
                                         <input
                                           type="text"
                                           required={idx === 0}
@@ -4273,61 +4108,60 @@ export const NominationsView: React.FC<NominationsViewProps> = ({
                                           value={item.presensiKehadiran}
                                           readOnly={!isAdmin && !!editingNomination}
                                           onChange={(e) => updateSantriMuridIdentitas(idx, 'presensiKehadiran', e.target.value)}
-                                          className="w-full h-11 px-3.5 py-2.5 bg-white border border-[#dcd7cb] rounded-xl text-xs sm:text-sm font-semibold text-[#8a7c4c] focus:ring-2 focus:ring-[#8a7c4c]/20 focus:border-[#8a7c4c] focus:outline-none transition shadow-2xs"
+                                          className="w-full h-11 px-3.5 py-2.5 bg-[#faf8f4] border border-[#d8d2c5] rounded-xl text-sm font-semibold text-[#8a7c4c] placeholder:font-normal placeholder:text-[#9b968c] focus:ring-2 focus:ring-[#8a7c4c]/20 focus:border-[#8a7c4c] focus:bg-white focus:outline-none transition"
                                         />
                                       </div>
                                     </div>
                                   )}
 
-                                  {/* Kriteria & Alasan Penilaian Resmi Khusus Identitas {numStr} Sesuai Kategori Santri / Murid */}
-                                  <div className="pt-3.5 border-t border-[#dcd7cb] space-y-3">
+                                  {/* Kriteria & Alasan Penilaian */}
+                                  <div className="pt-4 border-t border-[#e8e4da] space-y-3.5">
                                     <div className="flex flex-wrap items-center justify-between gap-2">
                                       <div className="flex items-center space-x-2 text-[#8a7c4c]">
                                         <CheckSquare className="w-4 h-4 shrink-0" />
                                         <h5 className="text-xs font-black uppercase tracking-wider text-[#24211c]">
-                                          Kriteria &amp; Alasan Penilaian Resmi: {categoryTitleDisplay} (Identitas {numStr} {item.nama ? `– ${item.nama}` : ''})
+                                          Kriteria Penilaian Identitas {numStr} {item.nama ? `– ${item.nama}` : ''}
                                         </h5>
                                       </div>
-                                      <div className="flex items-center space-x-1.5">
+                                      <div className="flex items-center space-x-2">
                                         {isAdmin && (
                                           <>
                                             <button
                                               type="button"
                                               onClick={() => checkAllSantriMurid(idx, activeCriteriaList)}
-                                              className="text-[10px] font-bold px-2 py-0.5 rounded-md bg-[#ede9df] hover:bg-[#e2ded2] text-[#675c37] border border-[#c3b68b]/40 cursor-pointer transition shadow-2xs"
+                                              className="text-[11px] font-bold px-2.5 py-1 rounded-lg bg-[#ede9df] hover:bg-[#e2ded2] text-[#675c37] border border-[#c3b68b]/40 cursor-pointer transition"
                                             >
-                                              ✓ Centang Semua
+                                              Centang Semua
                                             </button>
                                             <button
                                               type="button"
                                               onClick={() => uncheckAllSantriMurid(idx)}
-                                              className="text-[10px] font-bold px-2 py-0.5 rounded-md bg-white hover:bg-slate-100 text-slate-600 border border-slate-300 cursor-pointer transition shadow-2xs"
+                                              className="text-[11px] font-bold px-2.5 py-1 rounded-lg bg-white hover:bg-[#f5f2ea] text-[#5c5952] border border-[#d8d2c5] cursor-pointer transition"
                                             >
-                                              ✕ Reset
+                                              Reset
                                             </button>
                                           </>
                                         )}
-                                        <span className="text-[10.5px] font-bold bg-[#ede9df] text-[#675c37] border border-[#c3b68b]/40 px-2.5 py-0.5 rounded-full">
-                                          Tercentang: {activeCriteriaList.filter((c) => !!item.checklist?.[c.id]).length} / {activeCriteriaList.length} Kriteria
+                                        <span className="text-xs font-bold text-[#675c37] tabular-nums">
+                                          {activeCriteriaList.filter((c) => !!item.checklist?.[c.id]).length} / {activeCriteriaList.length} kriteria
                                         </span>
                                       </div>
                                     </div>
 
-                                    {/* 1. Checklist Kriteria Resmi Sesuai Kategori */}
-                                    <div className="bg-white p-3.5 rounded-xl border border-[#dcd7cb] shadow-2xs space-y-2">
-                                      <span className="font-extrabold text-[11px] text-[#24211c] block border-b border-[#f2eee3] pb-1.5">
+                                    <div className="bg-[#faf8f4] p-4 rounded-xl border border-[#e6e1d5] space-y-2">
+                                      <span className="font-extrabold text-[11px] uppercase tracking-wide text-[#675c37] block border-b border-[#e6e1d5] pb-2">
                                         {criteriaTitleSection}
                                       </span>
-                                      <div className="space-y-2.5 pt-1 text-xs">
+                                      <div className="space-y-1.5 pt-1 text-xs">
                                         {activeCriteriaList.map((crit) => (
-                                          <label key={crit.id} className="flex items-start space-x-2.5 cursor-pointer select-none">
+                                          <label key={crit.id} className="flex items-start space-x-2.5 cursor-pointer select-none rounded-lg px-2 py-1.5 -mx-2 hover:bg-white transition">
                                             <input
                                               type="checkbox"
                                               checked={!!item.checklist?.[crit.id]}
                                               onChange={() => toggleSantriMuridChecklist(idx, crit.id)}
                                               className="w-4 h-4 rounded text-[#8a7c4c] focus:ring-[#8a7c4c] accent-[#8a7c4c] cursor-pointer mt-0.5 shrink-0"
                                             />
-                                            <span className="text-slate-800 leading-snug font-medium text-xs">
+                                            <span className="text-[#24211c] leading-relaxed font-medium text-xs">
                                               {crit.label}
                                             </span>
                                           </label>
@@ -4335,44 +4169,31 @@ export const NominationsView: React.FC<NominationsViewProps> = ({
                                       </div>
                                     </div>
 
-                                    {/* 2. ALASAN PENILAIAN RESMI (Uraian Resmi Sesuai Kategori) */}
-                                    <div className="bg-white p-3.5 rounded-xl border border-[#dcd7cb] shadow-2xs space-y-1.5">
-                                      <div className="flex items-center justify-between">
-                                        <label className="block font-extrabold text-[11px] text-[#24211c] flex items-center space-x-1.5">
-                                          <FileText className="w-3.5 h-3.5 text-[#8a7c4c]" />
-                                          <span>2. ALASAN PENILAIAN RESMI (Syarat Kategori {categoryTitleDisplay} untuk Identitas {numStr}):</span>
-                                        </label>
-                                        <span className="text-[10px] text-[#8a7c4c] font-semibold italic">
-                                          Alasan resmi penilaian
-                                        </span>
-                                      </div>
+                                    <div>
+                                      <label className="block font-bold text-xs text-[#24211c] mb-1.5">
+                                        2. Alasan Penilaian Resmi (Identitas {numStr})
+                                      </label>
                                       <textarea
                                         rows={2}
-                                        placeholder={`Uraian alasan penilaian resmi kelayakan figur ${isCurrentSantri ? 'santri' : 'murid'} identitas ${numStr} sesuai syarat kategori...`}
+                                        placeholder={`Uraian alasan penilaian kelayakan ${isCurrentSantri ? 'santri' : 'murid'} identitas ${numStr}...`}
                                         value={item.alasanPenilaian || ''}
                                         readOnly={!isAdmin && !!editingNomination}
                                         onChange={(e) => updateSantriMuridIdentitas(idx, 'alasanPenilaian', e.target.value)}
-                                        className="w-full px-3 py-2 bg-slate-50 border border-[#dcd7cb] rounded-xl text-xs text-[#24211c] focus:ring-2 focus:ring-[#8a7c4c]/20 focus:bg-white focus:outline-none transition shadow-2xs resize-none"
+                                        className="w-full px-3.5 py-2.5 bg-[#faf8f4] border border-[#d8d2c5] rounded-xl text-xs text-[#24211c] placeholder:text-[#9b968c] focus:ring-2 focus:ring-[#8a7c4c]/20 focus:border-[#8a7c4c] focus:bg-white focus:outline-none transition resize-none"
                                       />
                                     </div>
 
-                                    {/* 3. LAIN-LAIN (Catatan Tambahan untuk Identitas {numStr}) */}
-                                    <div className="bg-white p-3.5 rounded-xl border border-[#dcd7cb] shadow-2xs space-y-1.5">
-                                      <div className="flex items-center justify-between">
-                                        <label className="block font-extrabold text-[11px] text-[#24211c]">
-                                          3. LAIN-LAIN (Catatan Tambahan untuk Identitas {numStr}):
-                                        </label>
-                                        <span className="text-[10px] text-[#8a7c4c] font-semibold italic">
-                                          Kolom isian bebas (dapat diedit)
-                                        </span>
-                                      </div>
+                                    <div>
+                                      <label className="block font-bold text-xs text-[#24211c] mb-1.5">
+                                        3. Lain-lain (Catatan Tambahan Identitas {numStr})
+                                      </label>
                                       <textarea
                                         rows={2}
-                                        placeholder={`Catatan tambahan pertimbangan khusus ${isCurrentSantri ? 'keteladanan santri mukim' : 'prestasi akademik murid MMU'} identitas ${numStr}...`}
+                                        placeholder={`Catatan tambahan pertimbangan ${isCurrentSantri ? 'keteladanan santri' : 'prestasi akademik murid'} identitas ${numStr}...`}
                                         value={item.lainLainNote || ''}
                                         readOnly={!isAdmin && !!editingNomination}
                                         onChange={(e) => updateSantriMuridIdentitas(idx, 'lainLainNote', e.target.value)}
-                                        className="w-full px-3 py-2 bg-slate-50 border border-[#dcd7cb] rounded-xl text-xs text-[#24211c] focus:ring-2 focus:ring-[#8a7c4c]/20 focus:bg-white focus:outline-none transition shadow-2xs resize-none"
+                                        className="w-full px-3.5 py-2.5 bg-[#faf8f4] border border-[#d8d2c5] rounded-xl text-xs text-[#24211c] placeholder:text-[#9b968c] focus:ring-2 focus:ring-[#8a7c4c]/20 focus:border-[#8a7c4c] focus:bg-white focus:outline-none transition resize-none"
                                       />
                                     </div>
                                   </div>
@@ -4392,71 +4213,99 @@ export const NominationsView: React.FC<NominationsViewProps> = ({
 
                 if (isRantingCat) {
                   return (
-                    <div className="bg-[#faf8f4] border border-[#e8e4da] rounded-2xl p-4 sm:p-5 space-y-4">
-                      <div className="flex flex-wrap items-center justify-between border-b border-[#e8e4da] pb-2.5 gap-2">
-                        <div className="flex items-center space-x-2 text-[#8a7c4c]">
+                    <div className="bg-[#faf8f4] border border-[#e6e1d5] rounded-2xl p-5 sm:p-6 space-y-5">
+                      <div className="flex items-center space-x-2.5 border-b border-[#e6e1d5] pb-3">
+                        <div className="w-7 h-7 rounded-lg bg-[#ede9df] text-[#8a7c4c] flex items-center justify-center shrink-0">
                           <IdCard className="w-4 h-4" />
-                          <h4 className="text-xs font-black uppercase tracking-wider text-[#24211c]">
-                            2. Identitas Ranting yang Diusulkan
-                          </h4>
                         </div>
-                        <span className="text-[10px] font-bold bg-[#ede9df] text-[#675c37] border border-[#c3b68b]/40 px-2.5 py-0.5 rounded-full">
-                          Format Khusus: Nama Ranting &amp; Alamat Lengkap
-                        </span>
+                        <h4 className="text-xs font-black uppercase tracking-wider text-[#24211c]">
+                          2. Identitas Ranting yang Diusulkan
+                        </h4>
                       </div>
 
-                      <div className="space-y-3.5">
-                        {/* B.1. Nama Ranting yang Diusulkan */}
-                        <div>
-                          <div className="flex items-center justify-between mb-1.5">
-                            <label className="block text-xs font-bold text-[#24211c]">
+                      <div className="space-y-4">
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                          {/* B.1. Nama Ranting yang Diusulkan */}
+                          <div>
+                            <label className="block text-xs font-bold text-[#24211c] mb-1.5">
                               Nama Ranting yang Diusulkan <span className="text-rose-500">*</span>
                             </label>
-                            <span className="text-[10px] text-[#8a7c4c] font-semibold italic">
-                              (Nama cabang / ranting MMU/IASS)
-                            </span>
+                            <input
+                              type="text"
+                              required
+                              placeholder="Contoh: Ranting MMU Sidogiri Kraton"
+                              value={candidateName}
+                              readOnly={!isAdmin && !!editingNomination}
+                              onChange={(e) => setCandidateName(e.target.value)}
+                              className="w-full px-3.5 py-2.5 bg-white border border-[#d8d2c5] rounded-xl text-sm text-[#24211c] font-bold placeholder:font-normal placeholder:text-[#9b968c] focus:ring-2 focus:ring-[#8a7c4c]/20 focus:border-[#8a7c4c] focus:outline-none transition"
+                            />
                           </div>
-                          <input
-                            type="text"
-                            required
-                            placeholder="Contoh: Ranting MMU Sidogiri Kraton / Ranting MMU Sukorejo"
-                            value={candidateName}
-                            readOnly={!isAdmin && !!editingNomination}
-                            onChange={(e) => setCandidateName(e.target.value)}
-                            className="w-full px-3.5 py-2.5 bg-white border border-[#dcd7cb] rounded-xl text-xs sm:text-sm text-[#24211c] font-bold focus:ring-2 focus:ring-[#8a7c4c]/20 focus:border-[#8a7c4c] focus:outline-none transition shadow-2xs"
-                          />
+
+                          {/* Domisili Ranting (PPS / LPPS) */}
+                          <div>
+                            <label className="block text-xs font-bold text-[#24211c] mb-1.5">
+                              Domisili Ranting
+                            </label>
+                            <div className="grid grid-cols-2 gap-2.5">
+                              <label className={`flex items-center justify-center px-3.5 py-2.5 rounded-xl border text-xs font-bold cursor-pointer transition ${
+                                candidateDomisiliType === 'PPS'
+                                  ? 'bg-[#8a7c4c] text-white border-[#8a7c4c]'
+                                  : 'bg-white text-[#24211c] border-[#d8d2c5] hover:bg-[#f5f2ea]'
+                              }`}>
+                                <input
+                                  type="radio"
+                                  name="rantingDomRadio"
+                                  value="PPS"
+                                  checked={candidateDomisiliType === 'PPS'}
+                                  onChange={() => setCandidateDomisiliType('PPS')}
+                                  className="sr-only"
+                                />
+                                <span>PPS</span>
+                              </label>
+                              <label className={`flex items-center justify-center px-3.5 py-2.5 rounded-xl border text-xs font-bold cursor-pointer transition ${
+                                candidateDomisiliType === 'LPPS'
+                                  ? 'bg-[#8a7c4c] text-white border-[#8a7c4c]'
+                                  : 'bg-white text-[#24211c] border-[#d8d2c5] hover:bg-[#f5f2ea]'
+                              }`}>
+                                <input
+                                  type="radio"
+                                  name="rantingDomRadio"
+                                  value="LPPS"
+                                  checked={candidateDomisiliType === 'LPPS'}
+                                  onChange={() => setCandidateDomisiliType('LPPS')}
+                                  className="sr-only"
+                                />
+                                <span>LPPS</span>
+                              </label>
+                            </div>
+                          </div>
                         </div>
 
                         {/* B.2. Alamat Lengkap Ranting */}
                         <div>
-                          <div className="flex items-center justify-between mb-1.5">
-                            <label className="block text-xs font-bold text-[#24211c]">
-                              Alamat Lengkap Ranting <span className="text-rose-500">*</span>
-                            </label>
-                            <span className="text-[10px] text-[#7c7b77] italic font-medium">
-                              (Desa/Kelurahan, Kecamatan, Kota/Kabupaten)
-                            </span>
-                          </div>
+                          <label className="block text-xs font-bold text-[#24211c] mb-1.5">
+                            Alamat Lengkap Ranting <span className="text-rose-500">*</span>
+                          </label>
                           <textarea
                             rows={2}
                             required
-                            placeholder="Alamat lengkap lokasi atau sekretariat ranting yang diusulkan..."
+                            placeholder="Alamat lengkap lokasi atau sekretariat ranting (Desa/Kelurahan, Kecamatan, Kota/Kabupaten)..."
                             value={alamat}
                             readOnly={!isAdmin && !!editingNomination}
                             onChange={(e) => setAlamat(e.target.value)}
-                            className="w-full px-3.5 py-2.5 bg-white border border-[#dcd7cb] rounded-xl text-xs sm:text-sm text-[#24211c] focus:ring-2 focus:ring-[#8a7c4c]/20 focus:border-[#8a7c4c] focus:outline-none transition shadow-2xs resize-none"
+                            className="w-full px-3.5 py-2.5 bg-white border border-[#d8d2c5] rounded-xl text-sm text-[#24211c] placeholder:text-[#9b968c] focus:ring-2 focus:ring-[#8a7c4c]/20 focus:border-[#8a7c4c] focus:outline-none transition resize-none"
                           />
                         </div>
 
-                        {/* Data Tambahan Ranting / Pengurus Ranting untuk Ekspor Excel */}
-                        <div className="pt-3 border-t border-[#e8e4da] bg-white p-3.5 rounded-xl border shadow-2xs">
-                          <span className="text-[11px] font-black text-[#675c37] block mb-2.5">
-                            + Data Tambahan Peserta / Pengurus Ranting (Pelengkap Arsip &amp; Ekspor Excel):
+                        {/* Data Pelengkap Ranting */}
+                        <div className="pt-4 border-t border-[#e6e1d5] space-y-3.5">
+                          <span className="text-xs font-bold text-[#675c37] block">
+                            Data Tambahan Pengurus Ranting (Opsional)
                           </span>
-                          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+                          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5">
                             <div>
-                              <label className="block text-[11px] font-semibold text-[#24211c] mb-1">
-                                ID PPS / Personalia (Opsional)
+                              <label className="block text-xs font-semibold text-[#24211c] mb-1.5">
+                                ID PPS / Personalia
                               </label>
                               <input
                                 type="text"
@@ -4464,12 +4313,12 @@ export const NominationsView: React.FC<NominationsViewProps> = ({
                                 value={idPps}
                                 readOnly={!isAdmin && !!editingNomination}
                                 onChange={(e) => setIdPps(e.target.value)}
-                                className="w-full px-3 py-2 bg-slate-50 border border-[#dcd7cb] rounded-xl text-xs text-[#8a7c4c] font-mono font-bold focus:ring-2 focus:ring-[#8a7c4c]/20 focus:bg-white focus:outline-none transition"
+                                className="w-full px-3.5 py-2.5 bg-white border border-[#d8d2c5] rounded-xl text-xs sm:text-sm text-[#8a7c4c] font-mono font-bold placeholder:font-sans placeholder:font-normal placeholder:text-[#9b968c] focus:ring-2 focus:ring-[#8a7c4c]/20 focus:border-[#8a7c4c] focus:outline-none transition"
                               />
                             </div>
                             <div>
-                              <label className="block text-[11px] font-semibold text-[#24211c] mb-1">
-                                Kelas (Opsional)
+                              <label className="block text-xs font-semibold text-[#24211c] mb-1.5">
+                                Kelas
                               </label>
                               <input
                                 type="text"
@@ -4477,12 +4326,12 @@ export const NominationsView: React.FC<NominationsViewProps> = ({
                                 value={kelas}
                                 readOnly={!isAdmin && !!editingNomination}
                                 onChange={(e) => setKelas(e.target.value)}
-                                className="w-full px-3 py-2 bg-slate-50 border border-[#dcd7cb] rounded-xl text-xs text-[#24211c] focus:ring-2 focus:ring-[#8a7c4c]/20 focus:bg-white focus:outline-none transition"
+                                className="w-full px-3.5 py-2.5 bg-white border border-[#d8d2c5] rounded-xl text-xs sm:text-sm text-[#24211c] placeholder:text-[#9b968c] focus:ring-2 focus:ring-[#8a7c4c]/20 focus:border-[#8a7c4c] focus:outline-none transition"
                               />
                             </div>
                             <div>
-                              <label className="block text-[11px] font-semibold text-[#24211c] mb-1">
-                                Tingkat (Opsional)
+                              <label className="block text-xs font-semibold text-[#24211c] mb-1.5">
+                                Tingkat
                               </label>
                               <input
                                 type="text"
@@ -4490,11 +4339,11 @@ export const NominationsView: React.FC<NominationsViewProps> = ({
                                 value={tingkat}
                                 readOnly={!isAdmin && !!editingNomination}
                                 onChange={(e) => setTingkat(e.target.value)}
-                                className="w-full px-3 py-2 bg-slate-50 border border-[#dcd7cb] rounded-xl text-xs text-[#24211c] focus:ring-2 focus:ring-[#8a7c4c]/20 focus:bg-white focus:outline-none transition"
+                                className="w-full px-3.5 py-2.5 bg-white border border-[#d8d2c5] rounded-xl text-xs sm:text-sm text-[#24211c] placeholder:text-[#9b968c] focus:ring-2 focus:ring-[#8a7c4c]/20 focus:border-[#8a7c4c] focus:outline-none transition"
                               />
                             </div>
-                            <div>
-                              <label className="block text-[11px] font-semibold text-[#24211c] mb-1">
+                            <div className="sm:col-span-1 lg:col-span-2">
+                              <label className="block text-xs font-semibold text-[#24211c] mb-1.5">
                                 Jabatan (2 Tahun Terakhir)
                               </label>
                               <input
@@ -4503,15 +4352,12 @@ export const NominationsView: React.FC<NominationsViewProps> = ({
                                 value={department}
                                 readOnly={!isAdmin && !!editingNomination}
                                 onChange={(e) => setDepartment(e.target.value)}
-                                className="w-full px-3 py-2 bg-slate-50 border border-[#dcd7cb] rounded-xl text-xs text-[#24211c] focus:ring-2 focus:ring-[#8a7c4c]/20 focus:bg-white focus:outline-none transition"
+                                className="w-full px-3.5 py-2.5 bg-white border border-[#d8d2c5] rounded-xl text-xs sm:text-sm text-[#24211c] placeholder:text-[#9b968c] focus:ring-2 focus:ring-[#8a7c4c]/20 focus:border-[#8a7c4c] focus:outline-none transition"
                               />
                             </div>
-                          </div>
-
-                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mt-2.5">
                             <div>
-                              <label className="block text-[11px] font-semibold text-[#24211c] mb-1">
-                                No. WhatsApp / Kontak Ranting
+                              <label className="block text-xs font-semibold text-[#24211c] mb-1.5">
+                                No. WhatsApp / Kontak
                               </label>
                               <input
                                 type="text"
@@ -4519,41 +4365,8 @@ export const NominationsView: React.FC<NominationsViewProps> = ({
                                 value={phone}
                                 readOnly={!isAdmin && !!editingNomination}
                                 onChange={(e) => setPhone(e.target.value)}
-                                className="w-full px-3 py-2 bg-slate-50 border border-[#dcd7cb] rounded-xl text-xs text-[#8a7c4c] font-mono font-bold focus:ring-2 focus:ring-[#8a7c4c]/20 focus:bg-white focus:outline-none transition"
+                                className="w-full px-3.5 py-2.5 bg-white border border-[#d8d2c5] rounded-xl text-xs sm:text-sm text-[#8a7c4c] font-mono font-bold placeholder:font-sans placeholder:font-normal placeholder:text-[#9b968c] focus:ring-2 focus:ring-[#8a7c4c]/20 focus:border-[#8a7c4c] focus:outline-none transition"
                               />
-                            </div>
-                            <div>
-                              <label className="block text-[11px] font-semibold text-[#24211c] mb-1">
-                                Domisili Ranting (PPS / LPPS)
-                              </label>
-                              <div className="flex items-center gap-3 pt-0.5">
-                                <label className={`flex items-center space-x-1.5 px-3 py-1.5 rounded-lg border text-xs font-bold cursor-pointer ${
-                                  candidateDomisiliType === 'PPS' ? 'bg-[#8a7c4c] text-white border-[#8a7c4c]' : 'bg-white text-[#24211c] border-[#dcd7cb]'
-                                }`}>
-                                  <input
-                                    type="radio"
-                                    name="rantingDomRadio"
-                                    value="PPS"
-                                    checked={candidateDomisiliType === 'PPS'}
-                                    onChange={() => setCandidateDomisiliType('PPS')}
-                                    className="sr-only"
-                                  />
-                                  <span>PPS</span>
-                                </label>
-                                <label className={`flex items-center space-x-1.5 px-3 py-1.5 rounded-lg border text-xs font-bold cursor-pointer ${
-                                  candidateDomisiliType === 'LPPS' ? 'bg-[#8a7c4c] text-white border-[#8a7c4c]' : 'bg-white text-[#24211c] border-[#dcd7cb]'
-                                }`}>
-                                  <input
-                                    type="radio"
-                                    name="rantingDomRadio"
-                                    value="LPPS"
-                                    checked={candidateDomisiliType === 'LPPS'}
-                                    onChange={() => setCandidateDomisiliType('LPPS')}
-                                    className="sr-only"
-                                  />
-                                  <span>LPPS</span>
-                                </label>
-                              </div>
                             </div>
                           </div>
                         </div>
@@ -4564,31 +4377,22 @@ export const NominationsView: React.FC<NominationsViewProps> = ({
 
                 if (isAlumniCat) {
                   return (
-                    <div className="bg-[#faf8f4] border border-[#e8e4da] rounded-2xl p-4 sm:p-5 space-y-4">
-                      <div className="flex flex-wrap items-center justify-between border-b border-[#e8e4da] pb-2.5 gap-2">
-                        <div className="flex items-center space-x-2 text-[#8a7c4c]">
+                    <div className="bg-[#faf8f4] border border-[#e6e1d5] rounded-2xl p-5 sm:p-6 space-y-5">
+                      <div className="flex items-center space-x-2.5 border-b border-[#e6e1d5] pb-3">
+                        <div className="w-7 h-7 rounded-lg bg-[#ede9df] text-[#8a7c4c] flex items-center justify-center shrink-0">
                           <IdCard className="w-4 h-4" />
-                          <h4 className="text-xs font-black uppercase tracking-wider text-[#24211c]">
-                            2. Identitas Calon / Peserta yang Diusulkan (Alumni)
-                          </h4>
                         </div>
-                        <span className="text-[10px] font-bold bg-[#ede9df] text-[#675c37] border border-[#c3b68b]/40 px-2.5 py-0.5 rounded-full">
-                          Format Khusus: Nama, Jabatan, &amp; Alamat Rumah
-                        </span>
+                        <h4 className="text-xs font-black uppercase tracking-wider text-[#24211c]">
+                          2. Identitas Calon yang Diusulkan (Alumni)
+                        </h4>
                       </div>
 
-                      <div className="space-y-3.5">
-                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-                          {/* B.1. Nama Calon / Peserta yang Diusulkan */}
+                      <div className="space-y-4">
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                           <div>
-                            <div className="flex items-center justify-between mb-1.5">
-                              <label className="block text-xs font-bold text-[#24211c]">
-                                Nama Calon / Peserta yang Diusulkan <span className="text-rose-500">*</span>
-                              </label>
-                              <span className="text-[10px] text-[#8a7c4c] font-semibold italic">
-                                (Nama lengkap alumni)
-                              </span>
-                            </div>
+                            <label className="block text-xs font-bold text-[#24211c] mb-1.5">
+                              Nama Calon yang Diusulkan <span className="text-rose-500">*</span>
+                            </label>
                             <input
                               type="text"
                               required
@@ -4596,20 +4400,14 @@ export const NominationsView: React.FC<NominationsViewProps> = ({
                               value={candidateName}
                               readOnly={!isAdmin && !!editingNomination}
                               onChange={(e) => setCandidateName(e.target.value)}
-                              className="w-full px-3.5 py-2.5 bg-white border border-[#dcd7cb] rounded-xl text-xs sm:text-sm text-[#24211c] font-bold focus:ring-2 focus:ring-[#8a7c4c]/20 focus:border-[#8a7c4c] focus:outline-none transition shadow-2xs"
+                              className="w-full px-3.5 py-2.5 bg-white border border-[#d8d2c5] rounded-xl text-sm text-[#24211c] font-bold placeholder:font-normal placeholder:text-[#9b968c] focus:ring-2 focus:ring-[#8a7c4c]/20 focus:border-[#8a7c4c] focus:outline-none transition"
                             />
                           </div>
 
-                          {/* B.2. Jabatan Calon */}
                           <div>
-                            <div className="flex items-center justify-between mb-1.5">
-                              <label className="block text-xs font-bold text-[#24211c]">
-                                Jabatan Calon / Posisi
-                              </label>
-                              <span className="text-[10px] text-[#7c7b77] italic font-medium">
-                                (Profesi / khidmah di masyarakat)
-                              </span>
-                            </div>
+                            <label className="block text-xs font-bold text-[#24211c] mb-1.5">
+                              Jabatan / Profesi
+                            </label>
                             <input
                               type="text"
                               placeholder="Contoh: Pengurus IASS Cabang / Asatidz / Pengasuh Ponpes"
@@ -4619,21 +4417,15 @@ export const NominationsView: React.FC<NominationsViewProps> = ({
                                 setDepartment(e.target.value);
                                 setPosition(e.target.value);
                               }}
-                              className="w-full px-3.5 py-2.5 bg-white border border-[#dcd7cb] rounded-xl text-xs sm:text-sm text-[#24211c] focus:ring-2 focus:ring-[#8a7c4c]/20 focus:border-[#8a7c4c] focus:outline-none transition shadow-2xs"
+                              className="w-full px-3.5 py-2.5 bg-white border border-[#d8d2c5] rounded-xl text-sm text-[#24211c] placeholder:text-[#9b968c] focus:ring-2 focus:ring-[#8a7c4c]/20 focus:border-[#8a7c4c] focus:outline-none transition"
                             />
                           </div>
                         </div>
 
-                        {/* B.3. Alamat Rumah Lengkap */}
                         <div>
-                          <div className="flex items-center justify-between mb-1.5">
-                            <label className="block text-xs font-bold text-[#24211c]">
-                              Alamat Rumah Calon <span className="text-rose-500">*</span>
-                            </label>
-                            <span className="text-[10px] text-[#7c7b77] italic font-medium">
-                              (Alamat tempat tinggal lengkap alumni yang diusulkan)
-                            </span>
-                          </div>
+                          <label className="block text-xs font-bold text-[#24211c] mb-1.5">
+                            Alamat Rumah Calon <span className="text-rose-500">*</span>
+                          </label>
                           <textarea
                             rows={2}
                             required
@@ -4641,14 +4433,13 @@ export const NominationsView: React.FC<NominationsViewProps> = ({
                             value={alamat}
                             readOnly={!isAdmin && !!editingNomination}
                             onChange={(e) => setAlamat(e.target.value)}
-                            className="w-full px-3.5 py-2.5 bg-white border border-[#dcd7cb] rounded-xl text-xs sm:text-sm text-[#24211c] focus:ring-2 focus:ring-[#8a7c4c]/20 focus:border-[#8a7c4c] focus:outline-none transition shadow-2xs resize-none"
+                            className="w-full px-3.5 py-2.5 bg-white border border-[#d8d2c5] rounded-xl text-sm text-[#24211c] placeholder:text-[#9b968c] focus:ring-2 focus:ring-[#8a7c4c]/20 focus:border-[#8a7c4c] focus:outline-none transition resize-none"
                           />
                         </div>
 
-                        {/* Data Tambahan Alumni */}
-                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5 pt-1">
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-3 border-t border-[#e6e1d5]">
                           <div>
-                            <label className="block text-[11px] font-semibold text-[#24211c] mb-1">
+                            <label className="block text-xs font-semibold text-[#24211c] mb-1.5">
                               No. WhatsApp / HP Calon (Opsional)
                             </label>
                             <input
@@ -4657,11 +4448,11 @@ export const NominationsView: React.FC<NominationsViewProps> = ({
                               value={phone}
                               readOnly={!isAdmin && !!editingNomination}
                               onChange={(e) => setPhone(e.target.value)}
-                              className="w-full px-3 py-2 bg-white border border-[#dcd7cb] rounded-xl text-xs text-[#8a7c4c] font-mono font-bold focus:ring-2 focus:ring-[#8a7c4c]/20 focus:border-[#8a7c4c] focus:outline-none transition"
+                              className="w-full px-3.5 py-2.5 bg-white border border-[#d8d2c5] rounded-xl text-sm text-[#8a7c4c] font-mono font-bold placeholder:font-sans placeholder:font-normal placeholder:text-[#9b968c] focus:ring-2 focus:ring-[#8a7c4c]/20 focus:border-[#8a7c4c] focus:outline-none transition"
                             />
                           </div>
                           <div>
-                            <label className="block text-[11px] font-semibold text-[#24211c] mb-1">
+                            <label className="block text-xs font-semibold text-[#24211c] mb-1.5">
                               ID Personalia / PPS (Opsional)
                             </label>
                             <input
@@ -4670,7 +4461,7 @@ export const NominationsView: React.FC<NominationsViewProps> = ({
                               value={idPps}
                               readOnly={!isAdmin && !!editingNomination}
                               onChange={(e) => setIdPps(e.target.value)}
-                              className="w-full px-3 py-2 bg-white border border-[#dcd7cb] rounded-xl text-xs text-[#8a7c4c] font-mono font-bold focus:ring-2 focus:ring-[#8a7c4c]/20 focus:border-[#8a7c4c] focus:outline-none transition"
+                              className="w-full px-3.5 py-2.5 bg-white border border-[#d8d2c5] rounded-xl text-sm text-[#8a7c4c] font-mono font-bold placeholder:font-sans placeholder:font-normal placeholder:text-[#9b968c] focus:ring-2 focus:ring-[#8a7c4c]/20 focus:border-[#8a7c4c] focus:outline-none transition"
                             />
                           </div>
                         </div>
@@ -4681,24 +4472,20 @@ export const NominationsView: React.FC<NominationsViewProps> = ({
 
                 // Default untuk kategori Pengurus & Lainnya (1 Identitas Tunggal)
                 return (
-                  <div className="bg-[#faf8f4] border border-[#e8e4da] rounded-2xl p-4 sm:p-5 space-y-3.5">
-                    <div className="flex items-center justify-between border-b border-[#e8e4da] pb-2.5">
-                      <div className="flex items-center space-x-2 text-[#8a7c4c]">
+                  <div className="bg-[#faf8f4] border border-[#e6e1d5] rounded-2xl p-5 sm:p-6 space-y-5">
+                    <div className="flex items-center space-x-2.5 border-b border-[#e6e1d5] pb-3">
+                      <div className="w-7 h-7 rounded-lg bg-[#ede9df] text-[#8a7c4c] flex items-center justify-center shrink-0">
                         <IdCard className="w-4 h-4" />
-                        <h4 className="text-xs font-black uppercase tracking-wider">
-                          2. Identitas Calon / Peserta yang Diusulkan
-                        </h4>
                       </div>
-                      <span className="text-[10.5px] font-bold text-[#7c7b77]">
-                        A. ID PPS • B. Nama • C. Domisili • D. Kelas • E. Tingkat • F. Jabatan/Kontak • G. Alamat
-                      </span>
+                      <h4 className="text-xs font-black uppercase tracking-wider text-[#24211c]">
+                        2. Identitas Calon yang Diusulkan
+                      </h4>
                     </div>
 
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-                      {/* A. ID PPS / ID PERSONALIA */}
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                       <div>
                         <label className="block text-xs font-bold text-[#24211c] mb-1.5">
-                          A. ID PPS / ID Personalia (kalau ada)
+                          A. ID PPS / ID Personalia (Opsional)
                         </label>
                         <input
                           type="text"
@@ -4706,11 +4493,10 @@ export const NominationsView: React.FC<NominationsViewProps> = ({
                           value={idPps}
                           readOnly={!isAdmin && !!editingNomination}
                           onChange={(e) => setIdPps(e.target.value)}
-                          className="w-full px-3.5 py-2.5 bg-white border border-[#dcd7cb] rounded-xl text-xs sm:text-sm text-[#8a7c4c] font-mono font-bold focus:ring-2 focus:ring-[#8a7c4c]/20 focus:border-[#8a7c4c] focus:outline-none transition shadow-2xs"
+                          className="w-full px-3.5 py-2.5 bg-white border border-[#d8d2c5] rounded-xl text-sm text-[#8a7c4c] font-mono font-bold placeholder:font-sans placeholder:font-normal placeholder:text-[#9b968c] focus:ring-2 focus:ring-[#8a7c4c]/20 focus:border-[#8a7c4c] focus:outline-none transition"
                         />
                       </div>
 
-                      {/* B. Nama yang Diusulkan */}
                       <div>
                         <label className="block text-xs font-bold text-[#24211c] mb-1.5">
                           B. Nama yang Diusulkan <span className="text-rose-500">*</span>
@@ -4722,143 +4508,137 @@ export const NominationsView: React.FC<NominationsViewProps> = ({
                           value={candidateName}
                           readOnly={!isAdmin && !!editingNomination}
                           onChange={(e) => setCandidateName(e.target.value)}
-                          className="w-full px-3.5 py-2.5 bg-white border border-[#dcd7cb] rounded-xl text-xs sm:text-sm text-[#24211c] font-semibold focus:ring-2 focus:ring-[#8a7c4c]/20 focus:border-[#8a7c4c] focus:outline-none transition shadow-2xs"
+                          className="w-full px-3.5 py-2.5 bg-white border border-[#d8d2c5] rounded-xl text-sm text-[#24211c] font-semibold placeholder:font-normal placeholder:text-[#9b968c] focus:ring-2 focus:ring-[#8a7c4c]/20 focus:border-[#8a7c4c] focus:outline-none transition"
                         />
                       </div>
                     </div>
 
-                    <div className="space-y-3 pt-1">
-                      {/* C. Domisili yang Diusulkan (Pilihan PPS & LPPS) */}
-                      <div>
-                        <label className="block text-xs font-bold text-[#24211c] mb-1.5">
-                          C. Domisili Calon
-                        </label>
-                        <div className="flex flex-wrap items-center gap-3">
-                          <div className="flex items-center gap-2">
-                            <label className={`flex items-center space-x-2 px-3.5 py-2 rounded-xl border text-xs font-bold transition cursor-pointer ${
-                              candidateDomisiliType === 'PPS'
-                                ? 'bg-[#8a7c4c] text-white border-[#8a7c4c] shadow-2xs'
-                                : 'bg-white text-[#24211c] border-[#dcd7cb] hover:bg-[#f7f6f2]'
-                            }`}>
-                              <input
-                                type="radio"
-                                name="candidateDomisiliRadio"
-                                value="PPS"
-                                checked={candidateDomisiliType === 'PPS'}
-                                disabled={!isAdmin && !!editingNomination}
-                                onChange={() => setCandidateDomisiliType('PPS')}
-                                className="sr-only"
-                              />
-                              <span>PPS</span>
-                            </label>
-
-                            <label className={`flex items-center space-x-2 px-3.5 py-2 rounded-xl border text-xs font-bold transition cursor-pointer ${
-                              candidateDomisiliType === 'LPPS'
-                                ? 'bg-[#8a7c4c] text-white border-[#8a7c4c] shadow-2xs'
-                                : 'bg-white text-[#24211c] border-[#dcd7cb] hover:bg-[#f7f6f2]'
-                            }`}>
-                              <input
-                                type="radio"
-                                name="candidateDomisiliRadio"
-                                value="LPPS"
-                                checked={candidateDomisiliType === 'LPPS'}
-                                disabled={!isAdmin && !!editingNomination}
-                                onChange={() => setCandidateDomisiliType('LPPS')}
-                                className="sr-only"
-                              />
-                              <span>LPPS</span>
-                            </label>
-                          </div>
-
-                          <div className="flex-1 min-w-[180px]">
+                    <div>
+                      <label className="block text-xs font-bold text-[#24211c] mb-1.5">
+                        C. Domisili Calon
+                      </label>
+                      <div className="flex flex-col sm:flex-row sm:items-center gap-3">
+                        <div className="inline-flex p-1 bg-[#ede9df] rounded-xl border border-[#d8d2c5] shrink-0">
+                          <label className={`px-4 py-1.5 rounded-lg text-xs font-bold transition cursor-pointer ${
+                            candidateDomisiliType === 'PPS'
+                              ? 'bg-[#8a7c4c] text-white'
+                              : 'text-[#5c5952] hover:text-[#24211c]'
+                          }`}>
                             <input
-                              type="text"
-                              placeholder="Wilayah / Kota / Daerah asal (misal: Pasuruan, Madura, Surabaya)"
-                              value={domisili}
-                              readOnly={!isAdmin && !!editingNomination}
-                              onChange={(e) => setDomisili(e.target.value)}
-                              className="w-full px-3.5 py-2 bg-white border border-[#dcd7cb] rounded-xl text-xs sm:text-sm text-[#24211c] focus:ring-2 focus:ring-[#8a7c4c]/20 focus:border-[#8a7c4c] focus:outline-none transition shadow-2xs"
+                              type="radio"
+                              name="candidateDomisiliRadio"
+                              value="PPS"
+                              checked={candidateDomisiliType === 'PPS'}
+                              disabled={!isAdmin && !!editingNomination}
+                              onChange={() => setCandidateDomisiliType('PPS')}
+                              className="sr-only"
                             />
-                          </div>
-                        </div>
-                      </div>
-
-                      {/* D. Kelas & E. Tingkat */}
-                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-                        <div>
-                          <label className="block text-xs font-bold text-[#24211c] mb-1.5">
-                            D. Kelas
+                            <span>PPS</span>
                           </label>
-                          <input
-                            type="text"
-                            placeholder="Contoh: Kelas 3 / Pengurus"
-                            value={kelas}
-                            readOnly={!isAdmin && !!editingNomination}
-                            onChange={(e) => setKelas(e.target.value)}
-                            className="w-full px-3.5 py-2 bg-white border border-[#dcd7cb] rounded-xl text-xs sm:text-sm text-[#24211c] focus:ring-2 focus:ring-[#8a7c4c]/20 focus:border-[#8a7c4c] focus:outline-none transition shadow-2xs"
-                          />
-                        </div>
 
-                        <div>
-                          <label className="block text-xs font-bold text-[#24211c] mb-1.5">
-                            E. Tingkat
+                          <label className={`px-4 py-1.5 rounded-lg text-xs font-bold transition cursor-pointer ${
+                            candidateDomisiliType === 'LPPS'
+                              ? 'bg-[#8a7c4c] text-white'
+                              : 'text-[#5c5952] hover:text-[#24211c]'
+                          }`}>
+                            <input
+                              type="radio"
+                              name="candidateDomisiliRadio"
+                              value="LPPS"
+                              checked={candidateDomisiliType === 'LPPS'}
+                              disabled={!isAdmin && !!editingNomination}
+                              onChange={() => setCandidateDomisiliType('LPPS')}
+                              className="sr-only"
+                            />
+                            <span>LPPS</span>
                           </label>
-                          <input
-                            type="text"
-                            placeholder="Contoh: Pengurus PPS / Bagian"
-                            value={tingkat}
-                            readOnly={!isAdmin && !!editingNomination}
-                            onChange={(e) => setTingkat(e.target.value)}
-                            className="w-full px-3.5 py-2 bg-white border border-[#dcd7cb] rounded-xl text-xs sm:text-sm text-[#24211c] focus:ring-2 focus:ring-[#8a7c4c]/20 focus:border-[#8a7c4c] focus:outline-none transition shadow-2xs"
-                          />
-                        </div>
-                      </div>
-
-                      {/* F. Jabatan & G. No. WhatsApp / Kontak (Opsional) */}
-                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-                        <div>
-                          <label className="block text-xs font-bold text-[#24211c] mb-1.5">
-                            F. Jabatan Peserta pada 2 Tahun Terakhir (Opsional)
-                          </label>
-                          <input
-                            type="text"
-                            placeholder="Contoh: Koordinator Sie / Kepala Kamar / Anggota Bagian"
-                            value={department}
-                            readOnly={!isAdmin && !!editingNomination}
-                            onChange={(e) => setDepartment(e.target.value)}
-                            className="w-full px-3.5 py-2 bg-white border border-[#dcd7cb] rounded-xl text-xs sm:text-sm text-[#24211c] focus:ring-2 focus:ring-[#8a7c4c]/20 focus:border-[#8a7c4c] focus:outline-none transition shadow-2xs"
-                          />
                         </div>
 
-                        <div>
-                          <label className="block text-xs font-bold text-[#24211c] mb-1.5">
-                            G. No. WhatsApp / Kontak (Opsional)
-                          </label>
+                        <div className="flex-1 min-w-0">
                           <input
                             type="text"
-                            placeholder="Contoh: 081234567890"
-                            value={phone}
+                            placeholder="Wilayah / Kota / Daerah asal (misal: Pasuruan, Madura, Surabaya)"
+                            value={domisili}
                             readOnly={!isAdmin && !!editingNomination}
-                            onChange={(e) => setPhone(e.target.value)}
-                            className="w-full px-3.5 py-2 bg-white border border-[#dcd7cb] rounded-xl text-xs sm:text-sm text-[#8a7c4c] font-mono font-bold focus:ring-2 focus:ring-[#8a7c4c]/20 focus:border-[#8a7c4c] focus:outline-none transition shadow-2xs"
+                            onChange={(e) => setDomisili(e.target.value)}
+                            className="w-full px-3.5 py-2.5 bg-white border border-[#d8d2c5] rounded-xl text-sm text-[#24211c] placeholder:text-[#9b968c] focus:ring-2 focus:ring-[#8a7c4c]/20 focus:border-[#8a7c4c] focus:outline-none transition"
                           />
                         </div>
                       </div>
+                    </div>
 
-                      {/* H. Alamat Lengkap */}
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                       <div>
                         <label className="block text-xs font-bold text-[#24211c] mb-1.5">
-                          H. Alamat Lengkap
+                          D. Kelas
                         </label>
-                        <textarea
-                          rows={2}
-                          placeholder="Alamat lengkap calon yang diusulkan..."
-                          value={alamat}
+                        <input
+                          type="text"
+                          placeholder="Contoh: Kelas 3 / Pengurus"
+                          value={kelas}
                           readOnly={!isAdmin && !!editingNomination}
-                          onChange={(e) => setAlamat(e.target.value)}
-                          className="w-full px-3.5 py-2.5 bg-white border border-[#dcd7cb] rounded-xl text-xs sm:text-sm text-[#24211c] focus:ring-2 focus:ring-[#8a7c4c]/20 focus:border-[#8a7c4c] focus:outline-none transition shadow-2xs resize-none"
+                          onChange={(e) => setKelas(e.target.value)}
+                          className="w-full px-3.5 py-2.5 bg-white border border-[#d8d2c5] rounded-xl text-sm text-[#24211c] placeholder:text-[#9b968c] focus:ring-2 focus:ring-[#8a7c4c]/20 focus:border-[#8a7c4c] focus:outline-none transition"
                         />
                       </div>
+
+                      <div>
+                        <label className="block text-xs font-bold text-[#24211c] mb-1.5">
+                          E. Tingkat
+                        </label>
+                        <input
+                          type="text"
+                          placeholder="Contoh: Pengurus PPS / Bagian"
+                          value={tingkat}
+                          readOnly={!isAdmin && !!editingNomination}
+                          onChange={(e) => setTingkat(e.target.value)}
+                          className="w-full px-3.5 py-2.5 bg-white border border-[#d8d2c5] rounded-xl text-sm text-[#24211c] placeholder:text-[#9b968c] focus:ring-2 focus:ring-[#8a7c4c]/20 focus:border-[#8a7c4c] focus:outline-none transition"
+                        />
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                      <div>
+                        <label className="block text-xs font-bold text-[#24211c] mb-1.5">
+                          F. Jabatan 2 Tahun Terakhir (Opsional)
+                        </label>
+                        <input
+                          type="text"
+                          placeholder="Contoh: Koordinator Sie / Kepala Kamar"
+                          value={department}
+                          readOnly={!isAdmin && !!editingNomination}
+                          onChange={(e) => setDepartment(e.target.value)}
+                          className="w-full px-3.5 py-2.5 bg-white border border-[#d8d2c5] rounded-xl text-sm text-[#24211c] placeholder:text-[#9b968c] focus:ring-2 focus:ring-[#8a7c4c]/20 focus:border-[#8a7c4c] focus:outline-none transition"
+                        />
+                      </div>
+
+                      <div>
+                        <label className="block text-xs font-bold text-[#24211c] mb-1.5">
+                          G. No. WhatsApp / Kontak (Opsional)
+                        </label>
+                        <input
+                          type="text"
+                          placeholder="Contoh: 081234567890"
+                          value={phone}
+                          readOnly={!isAdmin && !!editingNomination}
+                          onChange={(e) => setPhone(e.target.value)}
+                          className="w-full px-3.5 py-2.5 bg-white border border-[#d8d2c5] rounded-xl text-sm text-[#8a7c4c] font-mono font-bold placeholder:font-sans placeholder:font-normal placeholder:text-[#9b968c] focus:ring-2 focus:ring-[#8a7c4c]/20 focus:border-[#8a7c4c] focus:outline-none transition"
+                        />
+                      </div>
+                    </div>
+
+                    <div>
+                      <label className="block text-xs font-bold text-[#24211c] mb-1.5">
+                        H. Alamat Lengkap
+                      </label>
+                      <textarea
+                        rows={2}
+                        placeholder="Alamat lengkap calon yang diusulkan..."
+                        value={alamat}
+                        readOnly={!isAdmin && !!editingNomination}
+                        onChange={(e) => setAlamat(e.target.value)}
+                        className="w-full px-3.5 py-2.5 bg-white border border-[#d8d2c5] rounded-xl text-sm text-[#24211c] placeholder:text-[#9b968c] focus:ring-2 focus:ring-[#8a7c4c]/20 focus:border-[#8a7c4c] focus:outline-none transition resize-none"
+                      />
                     </div>
                   </div>
                 );
@@ -4972,12 +4752,14 @@ export const NominationsView: React.FC<NominationsViewProps> = ({
                 const checkedCount = currentCategoryKeys.filter((k) => !!checklist[k]).length;
 
                 return (
-                  <div className="bg-[#faf8f4] border border-[#e8e4da] rounded-2xl p-4 sm:p-5 space-y-4">
-                    <div className="flex flex-wrap items-center justify-between border-b border-[#e8e4da] pb-2.5 gap-2">
-                      <div className="flex items-center space-x-2 text-[#8a7c4c]">
-                        <CheckSquare className="w-4 h-4" />
-                        <h4 className="text-xs font-black uppercase tracking-wider">
-                          3. Kriteria & Alasan Penilaian Resmi: <span className="text-[#24211c]">{selectedCatObj?.title}</span>
+                  <div className="bg-[#faf8f4] border border-[#e6e1d5] rounded-2xl p-5 sm:p-6 space-y-5">
+                    <div className="flex flex-wrap items-center justify-between border-b border-[#e6e1d5] pb-3 gap-2">
+                      <div className="flex items-center space-x-2.5">
+                        <div className="w-7 h-7 rounded-lg bg-[#ede9df] text-[#8a7c4c] flex items-center justify-center shrink-0">
+                          <CheckSquare className="w-4 h-4" />
+                        </div>
+                        <h4 className="text-xs font-black uppercase tracking-wider text-[#24211c]">
+                          3. Kriteria &amp; Alasan Penilaian
                         </h4>
                       </div>
                       <div className="flex flex-wrap items-center gap-2">
@@ -4986,23 +4768,23 @@ export const NominationsView: React.FC<NominationsViewProps> = ({
                             <button
                               type="button"
                               onClick={checkAllCurrent}
-                              className="text-[10.5px] font-bold px-2 py-0.5 rounded-md bg-[#ede9df] hover:bg-[#e2ded2] text-[#675c37] border border-[#c3b68b]/40 cursor-pointer transition shadow-2xs"
+                              className="text-[11px] font-bold px-2.5 py-1 rounded-lg bg-[#ede9df] hover:bg-[#e2ded2] text-[#675c37] border border-[#c3b68b]/40 cursor-pointer transition"
                               title="Centang semua kriteria aktif ini"
                             >
-                              ✓ Centang Semua
+                              Centang Semua
                             </button>
                             <button
                               type="button"
                               onClick={uncheckAllCurrent}
-                              className="text-[10.5px] font-bold px-2 py-0.5 rounded-md bg-white hover:bg-slate-100 text-slate-600 border border-slate-300 cursor-pointer transition shadow-2xs"
+                              className="text-[11px] font-bold px-2.5 py-1 rounded-lg bg-white hover:bg-[#f5f2ea] text-[#5c5952] border border-[#d8d2c5] cursor-pointer transition"
                               title="Reset semua centang"
                             >
-                              ✕ Reset
+                              Reset
                             </button>
                           </div>
                         )}
-                        <span className="text-[10px] font-bold bg-[#ede9df] text-[#675c37] border border-[#c3b68b]/30 px-2.5 py-0.5 rounded-full">
-                          Tercentang: {checkedCount} / {currentCategoryKeys.length} Poin
+                        <span className="text-xs font-bold text-[#675c37] tabular-nums">
+                          {checkedCount} / {currentCategoryKeys.length} poin
                         </span>
                       </div>
                     </div>
@@ -5010,41 +4792,36 @@ export const NominationsView: React.FC<NominationsViewProps> = ({
                     {/* KONDISI A: PENGHARGAAN KHIDMAH (RANTING) */}
                     {isRanting && (
                       <div className="space-y-4 animate-fadeIn">
-                        <div className="text-xs font-extrabold text-[#675c37] bg-[#ede9df] px-3.5 py-1.5 rounded-xl border border-[#c3b68b]/30 flex items-center justify-between">
-                          <span>Sub-Kriteria Resmi: Penghargaan Khidmah (Ranting)</span>
-                          <span className="text-[10px] font-semibold text-[#8a7c4c]">Prestasi • Loyalitas • Integritas • Lain-lain</span>
-                        </div>
-
                         {/* 1. PRESTASI */}
-                        <div className="bg-white p-3.5 rounded-xl border border-[#dcd7cb] shadow-2xs space-y-2">
-                          <span className="font-extrabold text-xs text-[#24211c] block border-b border-[#f2eee3] pb-1.5">
-                            1. PRESTASI
+                        <div className="bg-white p-4 sm:p-5 rounded-xl border border-[#e2ddd1] space-y-2.5">
+                          <span className="font-extrabold text-xs uppercase tracking-wide text-[#675c37] block border-b border-[#f0ece1] pb-2">
+                            1. Prestasi
                           </span>
-                          <div className="space-y-2 pt-1 text-xs">
+                          <div className="space-y-1.5 pt-1 text-xs">
                             {[
                               { id: 'ranting_prestasi_imda', label: 'a. Nilai Imda/Imni' },
                               { id: 'ranting_prestasi_almiftah', label: 'b. Nilai Ujian al-Miftah' },
                               { id: 'ranting_prestasi_muammar', label: 'c. Nilai Muammar' },
                             ].map((item) => (
-                              <label key={item.id} className="flex items-center space-x-2.5 cursor-pointer select-none">
+                              <label key={item.id} className="flex items-center space-x-2.5 cursor-pointer select-none rounded-lg px-2 py-1.5 -mx-2 hover:bg-[#faf8f4] transition">
                                 <input
                                   type="checkbox"
                                   checked={!!checklist[item.id]}
                                   onChange={() => toggleChecklist(item.id)}
-                                  className="w-4 h-4 rounded text-[#8a7c4c] focus:ring-[#8a7c4c] accent-[#8a7c4c] cursor-pointer"
+                                  className="w-4 h-4 rounded text-[#8a7c4c] focus:ring-[#8a7c4c] accent-[#8a7c4c] cursor-pointer shrink-0"
                                 />
-                                <span className="text-slate-800 font-medium">{item.label}</span>
+                                <span className="text-[#24211c] font-medium">{item.label}</span>
                               </label>
                             ))}
                           </div>
                         </div>
 
                         {/* 2. LOYALITAS */}
-                        <div className="bg-white p-3.5 rounded-xl border border-[#dcd7cb] shadow-2xs space-y-2.5">
-                          <span className="font-extrabold text-xs text-[#24211c] block border-b border-[#f2eee3] pb-1.5">
-                            2. LOYALITAS
+                        <div className="bg-white p-4 sm:p-5 rounded-xl border border-[#e2ddd1] space-y-3">
+                          <span className="font-extrabold text-xs uppercase tracking-wide text-[#675c37] block border-b border-[#f0ece1] pb-2">
+                            2. Loyalitas
                           </span>
-                          <div className="space-y-2 pt-1 text-xs">
+                          <div className="space-y-1.5 pt-1 text-xs">
                             {[
                               { id: 'ranting_loyalitas_laporan_bulanan', label: 'a. Laporan Bulanan' },
                               { id: 'ranting_loyalitas_laporan_lisan_triwulan', label: 'b. Laporan Lisan Triwulan' },
@@ -5054,91 +4831,73 @@ export const NominationsView: React.FC<NominationsViewProps> = ({
                               { id: 'ranting_loyalitas_rapim', label: 'f. Rapim I & II' },
                               { id: 'ranting_loyalitas_keaktifan_pembinaan', label: 'g. Keaktifan ikut Pembinaan' },
                             ].map((item) => (
-                              <label key={item.id} className="flex items-center space-x-2.5 cursor-pointer select-none">
+                              <label key={item.id} className="flex items-center space-x-2.5 cursor-pointer select-none rounded-lg px-2 py-1.5 -mx-2 hover:bg-[#faf8f4] transition">
                                 <input
                                   type="checkbox"
                                   checked={!!checklist[item.id]}
                                   onChange={() => toggleChecklist(item.id)}
-                                  className="w-4 h-4 rounded text-[#8a7c4c] focus:ring-[#8a7c4c] accent-[#8a7c4c] cursor-pointer"
+                                  className="w-4 h-4 rounded text-[#8a7c4c] focus:ring-[#8a7c4c] accent-[#8a7c4c] cursor-pointer shrink-0"
                                 />
-                                <span className="text-slate-800 font-medium">{item.label}</span>
+                                <span className="text-[#24211c] font-medium">{item.label}</span>
                               </label>
                             ))}
                           </div>
 
-                          {/* h. ALASAN LAIN (diisi sendiri / bebas diedit oleh admin) */}
-                          <div className="pt-2 border-t border-[#f2eee3]">
-                            <div className="flex items-center justify-between mb-1">
-                              <label className="block text-xs font-bold text-[#24211c]">
-                                h. ALASAN LAIN (diisi sendiri):
-                              </label>
-                              <span className="text-[10px] text-[#8a7c4c] font-semibold italic">
-                                Kolom isian bebas (dapat diedit oleh admin)
-                              </span>
-                            </div>
+                          {/* h. ALASAN LAIN */}
+                          <div className="pt-3 border-t border-[#f0ece1]">
+                            <label className="block text-xs font-bold text-[#24211c] mb-1.5">
+                              h. Alasan Lain
+                            </label>
                             <textarea
                               rows={2}
-                              placeholder="Tuliskan alasan lain loyalitas ranting jika ada..."
+                              placeholder="Tuliskan alasan lain loyalitas ranting jika tidak tercantum di atas..."
                               value={alasanLain}
                               onChange={(e) => setAlasanLain(e.target.value)}
-                              className="w-full px-3 py-2 bg-slate-50 border border-[#dcd7cb] rounded-xl text-xs text-[#24211c] focus:ring-2 focus:ring-[#8a7c4c]/20 focus:bg-white focus:outline-none transition shadow-2xs resize-none"
+                              className="w-full px-3.5 py-2.5 bg-[#faf8f4] border border-[#d8d2c5] rounded-xl text-xs text-[#24211c] placeholder:text-[#9b968c] focus:ring-2 focus:ring-[#8a7c4c]/20 focus:border-[#8a7c4c] focus:bg-white focus:outline-none transition resize-none"
                             />
-                            <p className="text-[11px] text-[#7c7b77] italic mt-1 leading-relaxed">
-                              * Keterangan: Centang pada kolom yang ada di samping sesuai dengan kepribadian yang diusulkan. Jika alasan yang dikehendaki tidak tercantum pada pilihan di atas, maka bisa diisi di kolom alasan lain.
-                            </p>
                           </div>
                         </div>
 
-                        {/* 3. INTEGRITAS (mengisi sendiri / bebas diedit oleh admin) */}
-                        <div className="bg-white p-3.5 rounded-xl border border-[#dcd7cb] shadow-2xs space-y-1.5">
-                          <div className="flex items-center justify-between">
-                            <label className="block font-extrabold text-xs text-[#24211c]">
-                              3. INTEGRITAS (mengisi sendiri):
-                            </label>
-                            <span className="text-[10px] text-[#8a7c4c] font-semibold italic">
-                              Kolom isian bebas (dapat diedit oleh admin)
-                            </span>
-                          </div>
+                        {/* 3. INTEGRITAS */}
+                        <div className="bg-white p-4 sm:p-5 rounded-xl border border-[#e2ddd1] space-y-2">
+                          <label className="block font-extrabold text-xs uppercase tracking-wide text-[#675c37]">
+                            3. Integritas
+                          </label>
                           <textarea
                             rows={2}
                             placeholder="Tuliskan catatan dan bukti integritas ranting..."
                             value={integritasNote}
                             onChange={(e) => setIntegritasNote(e.target.value)}
-                            className="w-full px-3 py-2 bg-slate-50 border border-[#dcd7cb] rounded-xl text-xs text-[#24211c] focus:ring-2 focus:ring-[#8a7c4c]/20 focus:bg-white focus:outline-none transition shadow-2xs resize-none"
+                            className="w-full px-3.5 py-2.5 bg-[#faf8f4] border border-[#d8d2c5] rounded-xl text-xs text-[#24211c] placeholder:text-[#9b968c] focus:ring-2 focus:ring-[#8a7c4c]/20 focus:border-[#8a7c4c] focus:bg-white focus:outline-none transition resize-none"
                           />
                         </div>
 
                         {/* 4. LAIN-LAIN */}
-                        <div className="bg-white p-3.5 rounded-xl border border-[#dcd7cb] shadow-2xs space-y-2">
-                          <span className="font-extrabold text-xs text-[#24211c] block border-b border-[#f2eee3] pb-1.5">
-                            4. LAIN-LAIN
+                        <div className="bg-white p-4 sm:p-5 rounded-xl border border-[#e2ddd1] space-y-3">
+                          <span className="font-extrabold text-xs uppercase tracking-wide text-[#675c37] block border-b border-[#f0ece1] pb-2">
+                            4. Lain-lain
                           </span>
-                          <div className="text-xs space-y-2">
-                            <label className="flex items-center space-x-2.5 cursor-pointer select-none">
+                          <div className="text-xs space-y-2.5">
+                            <label className="flex items-center space-x-2.5 cursor-pointer select-none rounded-lg px-2 py-1.5 -mx-2 hover:bg-[#faf8f4] transition">
                               <input
                                 type="checkbox"
                                 checked={!!checklist['ranting_lain_kejujuran']}
                                 onChange={() => toggleChecklist('ranting_lain_kejujuran')}
-                                className="w-4 h-4 rounded text-[#8a7c4c] focus:ring-[#8a7c4c] accent-[#8a7c4c] cursor-pointer"
+                                className="w-4 h-4 rounded text-[#8a7c4c] focus:ring-[#8a7c4c] accent-[#8a7c4c] cursor-pointer shrink-0"
                               />
-                              <span className="text-slate-800 font-medium">a. Kejujuran</span>
+                              <span className="text-[#24211c] font-medium">a. Kejujuran</span>
                             </label>
 
-                            <div className="pt-1">
-                              <div className="flex items-center justify-between mb-1">
-                                <label className="block text-xs font-bold text-[#24211c]">
-                                  b. Transparansi Laporan (mengisi sendiri):
-                                </label>
-                                <span className="text-[10px] text-[#8a7c4c] font-semibold italic">
-                                  Kolom isian bebas (dapat diedit oleh admin)
-                                </span>
-                              </div>
+                            <div>
+                              <label className="block text-xs font-bold text-[#24211c] mb-1.5">
+                                b. Transparansi Laporan
+                              </label>
                               <textarea
                                 rows={2}
                                 placeholder="Catatan transparansi laporan administrasi dan keuangan..."
                                 value={transparansiLaporanNote}
                                 onChange={(e) => setTransparansiLaporanNote(e.target.value)}
-                                className="w-full px-3 py-2 bg-slate-50 border border-[#dcd7cb] rounded-xl text-xs text-[#24211c] focus:ring-2 focus:ring-[#8a7c4c]/20 focus:bg-white focus:outline-none transition shadow-2xs resize-none"
+                                className="w-full px-3.5 py-2.5 bg-[#faf8f4] border border-[#d8d2c5] rounded-xl text-xs text-[#24211c] placeholder:text-[#9b968c] focus:ring-2 focus:ring-[#8a7c4c]/20 focus:border-[#8a7c4c] focus:bg-white focus:outline-none transition resize-none"
                               />
                             </div>
                           </div>
@@ -5149,16 +4908,11 @@ export const NominationsView: React.FC<NominationsViewProps> = ({
                     {/* KONDISI B: PENGHARGAAN KHIDMAH (GURU) */}
                     {isGuru && (
                       <div className="space-y-4 animate-fadeIn">
-                        <div className="text-xs font-extrabold text-[#675c37] bg-[#ede9df] px-3.5 py-1.5 rounded-xl border border-[#c3b68b]/30 flex items-center justify-between">
-                          <span>Sub-Kriteria Resmi: Penghargaan Khidmah (Guru)</span>
-                          <span className="text-[10px] font-semibold text-[#8a7c4c]">13 Kriteria Khidmah & Dedikasi Pengajaran</span>
-                        </div>
-
-                        <div className="bg-white p-3.5 rounded-xl border border-[#dcd7cb] shadow-2xs space-y-2.5">
-                          <span className="font-extrabold text-xs text-[#24211c] block border-b border-[#f2eee3] pb-1.5">
-                            1. KRITERIA / ALASAN YANG DINILAI
+                        <div className="bg-white p-4 sm:p-5 rounded-xl border border-[#e2ddd1] space-y-2.5">
+                          <span className="font-extrabold text-xs uppercase tracking-wide text-[#675c37] block border-b border-[#f0ece1] pb-2">
+                            1. Kriteria / Alasan yang Dinilai
                           </span>
-                          <div className="space-y-2.5 pt-1 text-xs">
+                          <div className="space-y-1.5 pt-1 text-xs">
                             {[
                               { id: 'guru_dedikasi', label: 'a. Memiliki dedikasi yang tinggi pada Agama, Dakwah, Pondok Pesantren Sidogiri dan/atau Madrasah Miftahul Ulum' },
                               { id: 'guru_disiplin_tatatertib', label: 'b. Selalu disiplin dan taat pada tata tertib Madrasah dan Pondok Pesantren Sidogiri' },
@@ -5174,34 +4928,29 @@ export const NominationsView: React.FC<NominationsViewProps> = ({
                               { id: 'guru_bersahabat_muruah', label: 'l. Dekat dan bersahabat dengan murid dengan tetap menjaga wibawa dan muru’ah seorang guru' },
                               { id: 'guru_bersih_rapi', label: 'm. Selalu berpenampilan bersih, rapi, wangi, serasi, dan enak dipandang sesuai dengan ajaran Islam' },
                             ].map((item) => (
-                              <label key={item.id} className="flex items-start space-x-2.5 cursor-pointer select-none">
+                              <label key={item.id} className="flex items-start space-x-2.5 cursor-pointer select-none rounded-lg px-2 py-1.5 -mx-2 hover:bg-[#faf8f4] transition">
                                 <input
                                   type="checkbox"
                                   checked={!!checklist[item.id]}
                                   onChange={() => toggleChecklist(item.id)}
                                   className="w-4 h-4 rounded text-[#8a7c4c] focus:ring-[#8a7c4c] accent-[#8a7c4c] cursor-pointer mt-0.5 shrink-0"
                                 />
-                                <span className="text-slate-800 leading-snug font-medium">{item.label}</span>
+                                <span className="text-[#24211c] leading-relaxed font-medium">{item.label}</span>
                               </label>
                             ))}
                           </div>
                         </div>
 
-                        <div className="bg-white p-3.5 rounded-xl border border-[#dcd7cb] shadow-2xs space-y-1.5">
-                          <div className="flex items-center justify-between">
-                            <label className="block font-extrabold text-xs text-[#24211c]">
-                              2. LAIN-LAIN (mengisi sendiri):
-                            </label>
-                            <span className="text-[10px] text-[#8a7c4c] font-semibold italic">
-                              Kolom isian bebas (dapat diedit oleh admin)
-                            </span>
-                          </div>
+                        <div className="bg-white p-4 sm:p-5 rounded-xl border border-[#e2ddd1] space-y-2">
+                          <label className="block font-extrabold text-xs uppercase tracking-wide text-[#675c37]">
+                            2. Lain-lain
+                          </label>
                           <textarea
                             rows={2}
                             placeholder="Catatan tambahan pertimbangan untuk asatidz/guru..."
                             value={lainLainNote}
                             onChange={(e) => setLainLainNote(e.target.value)}
-                            className="w-full px-3 py-2 bg-slate-50 border border-[#dcd7cb] rounded-xl text-xs text-[#24211c] focus:ring-2 focus:ring-[#8a7c4c]/20 focus:bg-white focus:outline-none transition shadow-2xs resize-none"
+                            className="w-full px-3.5 py-2.5 bg-[#faf8f4] border border-[#d8d2c5] rounded-xl text-xs text-[#24211c] placeholder:text-[#9b968c] focus:ring-2 focus:ring-[#8a7c4c]/20 focus:border-[#8a7c4c] focus:bg-white focus:outline-none transition resize-none"
                           />
                         </div>
                       </div>
@@ -5210,14 +4959,9 @@ export const NominationsView: React.FC<NominationsViewProps> = ({
                     {/* KONDISI C: PENGHARGAAN KHIDMAH (ALUMNI) */}
                     {isAlumni && (
                       <div className="space-y-4 animate-fadeIn">
-                        <div className="text-xs font-extrabold text-[#675c37] bg-[#ede9df] px-3.5 py-1.5 rounded-xl border border-[#c3b68b]/30 flex items-center justify-between">
-                          <span>Sub-Kriteria Resmi: Penghargaan Khidmah (Alumni)</span>
-                          <span className="text-[10px] font-semibold text-[#8a7c4c]">8 Kriteria Utama Pengabdian & Karakter</span>
-                        </div>
-
-                        <div className="bg-white p-3.5 rounded-xl border border-[#dcd7cb] shadow-2xs space-y-2.5">
-                          <span className="font-extrabold text-xs text-[#24211c] block border-b border-[#f2eee3] pb-1.5">
-                            1. KRITERIA YANG DINILAI
+                        <div className="bg-white p-4 sm:p-5 rounded-xl border border-[#e2ddd1] space-y-3">
+                          <span className="font-extrabold text-xs uppercase tracking-wide text-[#675c37] block border-b border-[#f0ece1] pb-2">
+                            1. Kriteria yang Dinilai
                           </span>
                           <div className="space-y-2.5 pt-1 text-xs">
                             {ALUMNI_CRITERIA_LIST.map((item) => {
@@ -5225,10 +4969,10 @@ export const NominationsView: React.FC<NominationsViewProps> = ({
                               return (
                                 <div
                                   key={item.id}
-                                  className={`p-3 rounded-xl border transition ${
+                                  className={`p-3.5 rounded-xl border transition ${
                                     isChecked
-                                      ? 'bg-[#f7f5ef] border-[#8a7c4c]/50 ring-1 ring-[#8a7c4c]/20'
-                                      : 'bg-[#faf8f4]/60 border-[#e8e4da] hover:bg-[#faf8f4]'
+                                      ? 'bg-[#f7f5ef] border-[#8a7c4c]/50'
+                                      : 'bg-[#faf8f4]/70 border-[#e6e1d5] hover:bg-[#faf8f4]'
                                   }`}
                                 >
                                   <label className="flex items-start space-x-2.5 cursor-pointer select-none">
@@ -5238,28 +4982,22 @@ export const NominationsView: React.FC<NominationsViewProps> = ({
                                       onChange={() => toggleChecklist(item.id)}
                                       className="w-4 h-4 rounded text-[#8a7c4c] focus:ring-[#8a7c4c] accent-[#8a7c4c] cursor-pointer mt-0.5 shrink-0"
                                     />
-                                    <div className="leading-snug flex-1">
+                                    <div className="leading-relaxed flex-1">
                                       <strong className="text-[#24211c]">{item.title}: </strong>
-                                      <span className="text-slate-700">{item.desc}</span>
+                                      <span className="text-[#4a4843]">{item.desc}</span>
                                     </div>
                                   </label>
 
-                                  {/* Ketika mencentang kriteria yang dinilai maka dibawahnya otomatis menampilkan kolom alasan sebagai pembuktian dan wajib diisi */}
                                   {isChecked && (
-                                    <div className="mt-3 ml-6.5 p-3 rounded-xl bg-white border border-[#c3b68b]/70 space-y-1.5 animate-fadeIn shadow-2xs">
-                                      <div className="flex flex-wrap items-center justify-between gap-1.5">
-                                        <label className="block text-xs font-black text-[#675c37] flex items-center space-x-1.5">
-                                          <FileCheck className="w-4 h-4 text-[#8a7c4c] shrink-0" />
-                                          <span>Alasan & Pembuktian Nyata ({item.title}) <span className="text-rose-500">*</span></span>
-                                        </label>
-                                        <span className="text-[9.5px] font-extrabold text-rose-600 bg-rose-50 border border-rose-200 px-2 py-0.5 rounded-md uppercase tracking-wider">
-                                          Wajib Diisi sebagai Pembuktian
-                                        </span>
-                                      </div>
+                                    <div className="mt-3 ml-6.5 pt-3 border-t border-[#e2ddd1] space-y-1.5 animate-fadeIn">
+                                      <label className="block text-xs font-bold text-[#675c37] flex items-center space-x-1.5">
+                                        <FileCheck className="w-3.5 h-3.5 text-[#8a7c4c] shrink-0" />
+                                        <span>Alasan &amp; Pembuktian ({item.title}) <span className="text-rose-500">*</span></span>
+                                      </label>
                                       <textarea
                                         rows={2}
                                         required
-                                        placeholder={`Tuliskan uraian alasan konkret dan bukti nyata pemenuhan kriteria ${item.title} untuk calon alumni ini...`}
+                                        placeholder={`Tuliskan uraian alasan dan bukti nyata pemenuhan kriteria ${item.title}...`}
                                         value={alumniCriteriaReasons[item.id] || ''}
                                         readOnly={!isAdmin && !!editingNomination}
                                         onChange={(e) =>
@@ -5268,7 +5006,7 @@ export const NominationsView: React.FC<NominationsViewProps> = ({
                                             [item.id]: e.target.value,
                                           }))
                                         }
-                                        className="w-full px-3 py-2 bg-[#faf8f4] border border-[#dcd7cb] rounded-xl text-xs text-[#24211c] focus:ring-2 focus:ring-[#8a7c4c]/20 focus:bg-white focus:outline-none transition shadow-2xs resize-none font-medium placeholder:text-stone-400"
+                                        className="w-full px-3.5 py-2.5 bg-white border border-[#d8d2c5] rounded-xl text-xs text-[#24211c] placeholder:text-[#9b968c] focus:ring-2 focus:ring-[#8a7c4c]/20 focus:border-[#8a7c4c] focus:outline-none transition resize-none font-medium"
                                       />
                                     </div>
                                   )}
@@ -5278,21 +5016,16 @@ export const NominationsView: React.FC<NominationsViewProps> = ({
                           </div>
                         </div>
 
-                        <div className="bg-white p-3.5 rounded-xl border border-[#dcd7cb] shadow-2xs space-y-1.5">
-                          <div className="flex items-center justify-between">
-                            <label className="block font-extrabold text-xs text-[#24211c]">
-                              2. LAIN-LAIN (mengisi sendiri):
-                            </label>
-                            <span className="text-[10px] text-[#8a7c4c] font-semibold italic">
-                              Kolom isian bebas (dapat diedit oleh admin)
-                            </span>
-                          </div>
+                        <div className="bg-white p-4 sm:p-5 rounded-xl border border-[#e2ddd1] space-y-2">
+                          <label className="block font-extrabold text-xs uppercase tracking-wide text-[#675c37]">
+                            2. Lain-lain
+                          </label>
                           <textarea
                             rows={2}
                             placeholder="Catatan tambahan kiprah pengabdian alumni..."
                             value={lainLainNote}
                             onChange={(e) => setLainLainNote(e.target.value)}
-                            className="w-full px-3 py-2 bg-slate-50 border border-[#dcd7cb] rounded-xl text-xs text-[#24211c] focus:ring-2 focus:ring-[#8a7c4c]/20 focus:bg-white focus:outline-none transition shadow-2xs resize-none"
+                            className="w-full px-3.5 py-2.5 bg-[#faf8f4] border border-[#d8d2c5] rounded-xl text-xs text-[#24211c] placeholder:text-[#9b968c] focus:ring-2 focus:ring-[#8a7c4c]/20 focus:border-[#8a7c4c] focus:bg-white focus:outline-none transition resize-none"
                           />
                         </div>
                       </div>
@@ -5301,16 +5034,11 @@ export const NominationsView: React.FC<NominationsViewProps> = ({
                     {/* KONDISI D: PENGHARGAAN KHIDMAH (PENGURUS) */}
                     {isPengurus && (
                       <div className="space-y-4 animate-fadeIn">
-                        <div className="text-xs font-extrabold text-[#675c37] bg-[#ede9df] px-3.5 py-1.5 rounded-xl border border-[#c3b68b]/30 flex items-center justify-between">
-                          <span>Sub-Kriteria Resmi: Penghargaan Khidmah (Pengurus)</span>
-                          <span className="text-[10px] font-semibold text-[#8a7c4c]">7 Kriteria Amanah Kepengurusan</span>
-                        </div>
-
-                        <div className="bg-white p-3.5 rounded-xl border border-[#dcd7cb] shadow-2xs space-y-2.5">
-                          <span className="font-extrabold text-xs text-[#24211c] block border-b border-[#f2eee3] pb-1.5">
-                            1. KRITERIA DAN ALASAN YANG DINILAI
+                        <div className="bg-white p-4 sm:p-5 rounded-xl border border-[#e2ddd1] space-y-2.5">
+                          <span className="font-extrabold text-xs uppercase tracking-wide text-[#675c37] block border-b border-[#f0ece1] pb-2">
+                            1. Kriteria dan Alasan yang Dinilai
                           </span>
-                          <div className="space-y-2.5 pt-1 text-xs">
+                          <div className="space-y-1.5 pt-1 text-xs">
                             {[
                               { id: 'pengurus_dedikasi', title: 'a. Dedikasi', desc: 'Memiliki dedikasi yang tinggi pada Agama, Dakwah, Pondok Pesantren Sidogiri dan/atau Madrasah Miftahul Ulum' },
                               { id: 'pengurus_ketaatan', title: 'b. Ketaatan', desc: 'Ketaatan ditunjukkan melalui ketundukan serta kepatuhan secara penuh pada titah Masyayikh dan Pengurus atasan meskipun berbeda dengan pandangan pribadinya' },
@@ -5320,37 +5048,32 @@ export const NominationsView: React.FC<NominationsViewProps> = ({
                               { id: 'pengurus_kredibilitas', title: 'f. Kredibilitas', desc: 'Ditunjukkan melalui kejujuran dan integritas yang tinggi, sehingga dapat dipercaya dan diandalkan untuk memikul amanah dan tanggung jawab dengan benar' },
                               { id: 'pengurus_komitmen', title: 'g. Komitmen', desc: 'Ditunjukkan melalui kesungguhan dalam menyelesaikan tugas, walaupun dalam kondisi yang sulit dan tidak menguntungkan' },
                             ].map((item) => (
-                              <label key={item.id} className="flex items-start space-x-2.5 cursor-pointer select-none">
+                              <label key={item.id} className="flex items-start space-x-2.5 cursor-pointer select-none rounded-lg px-2 py-1.5 -mx-2 hover:bg-[#faf8f4] transition">
                                 <input
                                   type="checkbox"
                                   checked={!!checklist[item.id]}
                                   onChange={() => toggleChecklist(item.id)}
                                   className="w-4 h-4 rounded text-[#8a7c4c] focus:ring-[#8a7c4c] accent-[#8a7c4c] cursor-pointer mt-0.5 shrink-0"
                                 />
-                                <div className="leading-snug">
+                                <div className="leading-relaxed">
                                   <strong className="text-[#24211c]">{item.title}: </strong>
-                                  <span className="text-slate-700">{item.desc}</span>
+                                  <span className="text-[#4a4843]">{item.desc}</span>
                                 </div>
                               </label>
                             ))}
                           </div>
                         </div>
 
-                        <div className="bg-white p-3.5 rounded-xl border border-[#dcd7cb] shadow-2xs space-y-1.5">
-                          <div className="flex items-center justify-between">
-                            <label className="block font-extrabold text-xs text-[#24211c]">
-                              2. LAIN-LAIN (mengisi sendiri):
-                            </label>
-                            <span className="text-[10px] text-[#8a7c4c] font-semibold italic">
-                              Kolom isian bebas (dapat diedit oleh admin)
-                            </span>
-                          </div>
+                        <div className="bg-white p-4 sm:p-5 rounded-xl border border-[#e2ddd1] space-y-2">
+                          <label className="block font-extrabold text-xs uppercase tracking-wide text-[#675c37]">
+                            2. Lain-lain
+                          </label>
                           <textarea
                             rows={2}
                             placeholder="Catatan tambahan etos kerja dan amanah kepengurusan..."
                             value={lainLainNote}
                             onChange={(e) => setLainLainNote(e.target.value)}
-                            className="w-full px-3 py-2 bg-slate-50 border border-[#dcd7cb] rounded-xl text-xs text-[#24211c] focus:ring-2 focus:ring-[#8a7c4c]/20 focus:bg-white focus:outline-none transition shadow-2xs resize-none"
+                            className="w-full px-3.5 py-2.5 bg-[#faf8f4] border border-[#d8d2c5] rounded-xl text-xs text-[#24211c] placeholder:text-[#9b968c] focus:ring-2 focus:ring-[#8a7c4c]/20 focus:border-[#8a7c4c] focus:bg-white focus:outline-none transition resize-none"
                           />
                         </div>
                       </div>
@@ -5359,48 +5082,39 @@ export const NominationsView: React.FC<NominationsViewProps> = ({
                     {/* KONDISI E: SANTRI TERBAIK */}
                     {isSantri && (
                       <div className="space-y-4 animate-fadeIn">
-                        <div className="text-xs font-extrabold text-[#675c37] bg-[#ede9df] px-3.5 py-1.5 rounded-xl border border-[#c3b68b]/30 flex items-center justify-between">
-                          <span>Sub-Kriteria Resmi: Penghargaan Santri Terbaik</span>
-                          <span className="text-[10px] font-semibold text-[#8a7c4c]">4 Kriteria Ketertiban & Adab Santri Mukim</span>
-                        </div>
-                        <div className="bg-white p-3.5 rounded-xl border border-[#dcd7cb] shadow-2xs space-y-2">
-                          <span className="font-extrabold text-xs text-[#24211c] block border-b border-[#f2eee3] pb-1.5">
-                            1. KRITERIA & KETERTIBAN SANTRI
+                        <div className="bg-white p-4 sm:p-5 rounded-xl border border-[#e2ddd1] space-y-2.5">
+                          <span className="font-extrabold text-xs uppercase tracking-wide text-[#675c37] block border-b border-[#f0ece1] pb-2">
+                            1. Kriteria &amp; Ketertiban Santri
                           </span>
-                          <div className="space-y-2.5 pt-1 text-xs">
+                          <div className="space-y-1.5 pt-1 text-xs">
                             {[
                               { id: 'santri_jamaah', label: 'a. Istiqamah shalat berjamaah 5 waktu di saf awal masjid dan wirid bersama' },
                               { id: 'santri_akhlak', label: 'b. Keluhuran akhlak, adab sopan santun terhadap Masyayikh, asatidz, dan sesama thalabah' },
                               { id: 'santri_tatatertib', label: 'c. Kebersihan catatan ketertiban asrama, bebas dari ta\'zir atau pelanggaran' },
                               { id: 'santri_taklim', label: 'd. Keaktifan dalam pengajian kitab (taklim asrama) dan kegiatan pondok' },
                             ].map((item) => (
-                              <label key={item.id} className="flex items-start space-x-2.5 cursor-pointer select-none">
+                              <label key={item.id} className="flex items-start space-x-2.5 cursor-pointer select-none rounded-lg px-2 py-1.5 -mx-2 hover:bg-[#faf8f4] transition">
                                 <input
                                   type="checkbox"
                                   checked={!!checklist[item.id]}
                                   onChange={() => toggleChecklist(item.id)}
                                   className="w-4 h-4 rounded text-[#8a7c4c] focus:ring-[#8a7c4c] accent-[#8a7c4c] cursor-pointer mt-0.5 shrink-0"
                                 />
-                                <span className="text-slate-800 leading-snug font-medium">{item.label}</span>
+                                <span className="text-[#24211c] leading-relaxed font-medium">{item.label}</span>
                               </label>
                             ))}
                           </div>
                         </div>
-                        <div className="bg-white p-3.5 rounded-xl border border-[#dcd7cb] shadow-2xs space-y-1.5">
-                          <div className="flex items-center justify-between">
-                            <label className="block font-extrabold text-xs text-[#24211c]">
-                              2. LAIN-LAIN (mengisi sendiri):
-                            </label>
-                            <span className="text-[10px] text-[#8a7c4c] font-semibold italic">
-                              Kolom isian bebas (dapat diedit oleh admin)
-                            </span>
-                          </div>
+                        <div className="bg-white p-4 sm:p-5 rounded-xl border border-[#e2ddd1] space-y-2">
+                          <label className="block font-extrabold text-xs uppercase tracking-wide text-[#675c37]">
+                            2. Lain-lain
+                          </label>
                           <textarea
                             rows={2}
                             placeholder="Catatan keteladanan santri mukim..."
                             value={lainLainNote}
                             onChange={(e) => setLainLainNote(e.target.value)}
-                            className="w-full px-3 py-2 bg-slate-50 border border-[#dcd7cb] rounded-xl text-xs text-[#24211c] focus:ring-2 focus:ring-[#8a7c4c]/20 focus:bg-white focus:outline-none transition shadow-2xs resize-none"
+                            className="w-full px-3.5 py-2.5 bg-[#faf8f4] border border-[#d8d2c5] rounded-xl text-xs text-[#24211c] placeholder:text-[#9b968c] focus:ring-2 focus:ring-[#8a7c4c]/20 focus:border-[#8a7c4c] focus:bg-white focus:outline-none transition resize-none"
                           />
                         </div>
                       </div>
@@ -5409,47 +5123,38 @@ export const NominationsView: React.FC<NominationsViewProps> = ({
                     {/* KONDISI F: MURID TERBAIK */}
                     {isMurid && (
                       <div className="space-y-4 animate-fadeIn">
-                        <div className="text-xs font-extrabold text-[#675c37] bg-[#ede9df] px-3.5 py-1.5 rounded-xl border border-[#c3b68b]/30 flex items-center justify-between">
-                          <span>Sub-Kriteria Resmi: Penghargaan Murid Terbaik</span>
-                          <span className="text-[10px] font-semibold text-[#8a7c4c]">3 Kriteria Prestasi Akademik MMU</span>
-                        </div>
-                        <div className="bg-white p-3.5 rounded-xl border border-[#dcd7cb] shadow-2xs space-y-2">
-                          <span className="font-extrabold text-xs text-[#24211c] block border-b border-[#f2eee3] pb-1.5">
-                            1. PRESTASI AKADEMIK MADRASAH MMU
+                        <div className="bg-white p-4 sm:p-5 rounded-xl border border-[#e2ddd1] space-y-2.5">
+                          <span className="font-extrabold text-xs uppercase tracking-wide text-[#675c37] block border-b border-[#f0ece1] pb-2">
+                            1. Prestasi Akademik Madrasah MMU
                           </span>
-                          <div className="space-y-2.5 pt-1 text-xs">
+                          <div className="space-y-1.5 pt-1 text-xs">
                             {[
                               { id: 'murid_ujian', label: 'a. Perolehan nilai ujian (ikhtibar) caturwulan dan semester tertinggi di MMU' },
                               { id: 'murid_maknani', label: 'b. Kelengkapan, kerapian catatan kitab kuning (makna gandul), dan presensi mutlak' },
                               { id: 'murid_musyawarah', label: 'c. Keaktifan dalam musyawarah ilmiyah fathul qorib dan kedisiplinan belajar' },
                             ].map((item) => (
-                              <label key={item.id} className="flex items-start space-x-2.5 cursor-pointer select-none">
+                              <label key={item.id} className="flex items-start space-x-2.5 cursor-pointer select-none rounded-lg px-2 py-1.5 -mx-2 hover:bg-[#faf8f4] transition">
                                 <input
                                   type="checkbox"
                                   checked={!!checklist[item.id]}
                                   onChange={() => toggleChecklist(item.id)}
                                   className="w-4 h-4 rounded text-[#8a7c4c] focus:ring-[#8a7c4c] accent-[#8a7c4c] cursor-pointer mt-0.5 shrink-0"
                                 />
-                                <span className="text-slate-800 leading-snug font-medium">{item.label}</span>
+                                <span className="text-[#24211c] leading-relaxed font-medium">{item.label}</span>
                               </label>
                             ))}
                           </div>
                         </div>
-                        <div className="bg-white p-3.5 rounded-xl border border-[#dcd7cb] shadow-2xs space-y-1.5">
-                          <div className="flex items-center justify-between">
-                            <label className="block font-extrabold text-xs text-[#24211c]">
-                              2. LAIN-LAIN (mengisi sendiri):
-                            </label>
-                            <span className="text-[10px] text-[#8a7c4c] font-semibold italic">
-                              Kolom isian bebas (dapat diedit oleh admin)
-                            </span>
-                          </div>
+                        <div className="bg-white p-4 sm:p-5 rounded-xl border border-[#e2ddd1] space-y-2">
+                          <label className="block font-extrabold text-xs uppercase tracking-wide text-[#675c37]">
+                            2. Lain-lain
+                          </label>
                           <textarea
                             rows={2}
                             placeholder="Catatan prestasi belajar murid MMU..."
                             value={lainLainNote}
                             onChange={(e) => setLainLainNote(e.target.value)}
-                            className="w-full px-3 py-2 bg-slate-50 border border-[#dcd7cb] rounded-xl text-xs text-[#24211c] focus:ring-2 focus:ring-[#8a7c4c]/20 focus:bg-white focus:outline-none transition shadow-2xs resize-none"
+                            className="w-full px-3.5 py-2.5 bg-[#faf8f4] border border-[#d8d2c5] rounded-xl text-xs text-[#24211c] placeholder:text-[#9b968c] focus:ring-2 focus:ring-[#8a7c4c]/20 focus:border-[#8a7c4c] focus:bg-white focus:outline-none transition resize-none"
                           />
                         </div>
                       </div>
@@ -5458,23 +5163,24 @@ export const NominationsView: React.FC<NominationsViewProps> = ({
                 );
               })()}
 
-              {/* Seksi 5: Skor Penilaian & Pertimbangan Khusus */}
-              <div className="bg-[#faf8f4] border border-[#e8e4da] rounded-2xl p-4 sm:p-5 space-y-3.5">
-                <div className="flex items-center space-x-2 text-[#8a7c4c] border-b border-[#e8e4da] pb-2.5">
-                  <Scale className="w-4 h-4" />
-                  <h4 className="text-xs font-black uppercase tracking-wider">
-                    5. Rekomendasi & Penilaian
+              {/* Seksi 4: Skor Penilaian & Rekomendasi */}
+              <div className="bg-[#faf8f4] border border-[#e6e1d5] rounded-2xl p-5 sm:p-6 space-y-4">
+                <div className="flex items-center space-x-2.5 border-b border-[#e6e1d5] pb-3">
+                  <div className="w-7 h-7 rounded-lg bg-[#ede9df] text-[#8a7c4c] flex items-center justify-center shrink-0">
+                    <Scale className="w-4 h-4" />
+                  </div>
+                  <h4 className="text-xs font-black uppercase tracking-wider text-[#24211c]">
+                    4. Rekomendasi &amp; Penilaian
                   </h4>
                 </div>
 
                 {isAdmin ? (
-                  /* Nilai / Skor Penjuri Khusus Admin */
-                  <div className="bg-white p-3.5 rounded-xl border border-[#dcd7cb] shadow-2xs space-y-2">
+                  <div className="bg-white p-4 rounded-xl border border-[#e2ddd1] space-y-2.5">
                     <div className="flex items-center justify-between">
                       <label className="text-xs font-bold text-[#24211c]">
-                        Skor / Bobot Penilaian Calon (Khusus Admin Panitia)
+                        Skor / Bobot Penilaian Calon (Panitia)
                       </label>
-                      <span className="inline-flex items-center space-x-1 px-2.5 py-0.5 rounded-lg bg-[#8a7c4c] text-white font-black text-xs shadow-2xs">
+                      <span className="inline-flex items-baseline space-x-1 px-2.5 py-1 rounded-lg bg-[#8a7c4c] text-white font-black text-xs tabular-nums">
                         <span>{score}</span>
                         <span className="text-[10px] text-[#f2eee3] font-normal">/ 100</span>
                       </span>
@@ -5487,22 +5193,21 @@ export const NominationsView: React.FC<NominationsViewProps> = ({
                       onChange={(e) => setScore(Number(e.target.value))}
                       className="w-full accent-[#8a7c4c] cursor-pointer"
                     />
-                    <div className="flex items-center justify-between text-[10.5px] text-[#7c7b77]">
-                      <span>Minimal Layak (50)</span>
-                      <span className="font-semibold text-[#8a7c4c]">Ambang Batas Pemenang (85)</span>
+                    <div className="flex items-center justify-between text-[11px] text-[#7c7b77] tabular-nums">
+                      <span>Minimal (50)</span>
+                      <span className="font-semibold text-[#8a7c4c]">Ambang Pemenang (85)</span>
                       <span>Sempurna (100)</span>
                     </div>
                   </div>
                 ) : (
-                  <div className="bg-white p-3 rounded-xl border border-[#dcd7cb] text-xs text-[#7c7b77] flex items-center space-x-2">
+                  <div className="bg-white p-3.5 rounded-xl border border-[#e2ddd1] text-xs text-[#646159] flex items-center space-x-2.5">
                     <Info className="w-4 h-4 text-[#8a7c4c] shrink-0" />
                     <span>
-                      Verifikasi skor angka dan penetapan pemenang sah dilakukan secara terpusat oleh Sidang Pleno Panitia & SK Pengasuh PPS.
+                      Verifikasi skor dan penetapan pemenang dilakukan secara terpusat oleh Sidang Pleno Panitia &amp; SK Pengasuh PPS.
                     </span>
                   </div>
                 )}
 
-                {/* Justifikasi Ringkas */}
                 <div>
                   <label className="block text-xs font-bold text-[#24211c] mb-1.5">
                     Catatan Ringkas / Rekomendasi Umum
@@ -5512,20 +5217,20 @@ export const NominationsView: React.FC<NominationsViewProps> = ({
                     placeholder="Tuliskan catatan rekomendasi atau pertimbangan umum calon penerima..."
                     value={justification}
                     onChange={(e) => setJustification(e.target.value)}
-                    className="w-full px-3.5 py-2.5 bg-white border border-[#dcd7cb] rounded-xl text-xs sm:text-sm text-[#24211c] focus:ring-2 focus:ring-[#8a7c4c]/20 focus:border-[#8a7c4c] focus:outline-none transition shadow-2xs leading-relaxed resize-none"
+                    className="w-full px-3.5 py-2.5 bg-white border border-[#d8d2c5] rounded-xl text-sm text-[#24211c] placeholder:text-[#9b968c] focus:ring-2 focus:ring-[#8a7c4c]/20 focus:border-[#8a7c4c] focus:outline-none transition leading-relaxed resize-none"
                   />
                 </div>
               </div>
               </fieldset>
 
               {/* Tombol Aksi Bawah */}
-              <div className="pt-2 border-t border-[rgba(36,33,28,0.12)] flex items-center justify-between gap-3">
+              <div className="pt-4 border-t border-[#e6e1d5] flex items-center justify-between gap-3">
                 <div>
                   {isAdmin && editingNomination && !editingNomination.isLocked && (
                     <button
                       type="button"
                       onClick={handleDeleteInModal}
-                      className="flex items-center space-x-1.5 px-3.5 py-2.5 bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-xs font-bold rounded-xl transition cursor-pointer"
+                      className="flex items-center space-x-1.5 px-4 py-2.5 bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-xs font-bold rounded-xl transition cursor-pointer"
                       title="Hapus Data Peserta Ini"
                     >
                       <Trash2 className="w-3.5 h-3.5 text-rose-600" />
@@ -5534,23 +5239,23 @@ export const NominationsView: React.FC<NominationsViewProps> = ({
                   )}
                 </div>
 
-                <div className="flex items-center space-x-2">
+                <div className="flex items-center space-x-2.5">
                   <button
                     type="button"
                     onClick={closeModal}
-                    className="px-4 py-2.5 border border-[rgba(36,33,28,0.15)] text-[#24211c] text-xs font-bold rounded-xl hover:bg-[#f7f6f2] transition cursor-pointer"
+                    className="px-4 py-2.5 border border-[#d8d2c5] bg-white text-[#24211c] text-xs font-bold rounded-xl hover:bg-[#f5f2ea] transition cursor-pointer"
                   >
                     {editingNomination?.isLocked ? 'Tutup Formulir' : 'Batal'}
                   </button>
                   {editingNomination?.isLocked ? (
-                    <div className="flex items-center space-x-1.5 px-4 py-2.5 bg-amber-100 text-amber-900 border border-amber-300 rounded-xl text-xs font-extrabold shadow-2xs">
+                    <div className="flex items-center space-x-1.5 px-4 py-2.5 bg-amber-100 text-amber-900 border border-amber-300 rounded-xl text-xs font-extrabold">
                       <Lock className="w-3.5 h-3.5 text-amber-700" />
-                      <span>Data Terkunci (Tidak Bisa Diedit)</span>
+                      <span>Data Terkunci</span>
                     </div>
                   ) : (
                     <button
                       type="submit"
-                      className="flex items-center space-x-2 px-5 py-2.5 bg-[#8a7c4c] hover:bg-[#675c37] text-white text-xs font-extrabold rounded-xl shadow-xs transition cursor-pointer"
+                      className="flex items-center space-x-2 px-5 py-2.5 bg-[#8a7c4c] hover:bg-[#675c37] text-white text-xs font-extrabold rounded-xl transition cursor-pointer"
                     >
                       <Check className="w-4 h-4" />
                       <span>{editingNomination ? 'Simpan Perubahan' : (isAdmin ? 'Tambah Peserta' : 'Kirim Usulan Peserta')}</span>

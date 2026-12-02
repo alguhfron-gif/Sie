@@ -3,7 +3,7 @@ import { AwardCategory, Nomination, Transaction, RapbItem, CommitteeTask, Invent
 export const INITIAL_CATEGORIES: AwardCategory[] = [
   {
     id: 'cat-1',
-    title: 'Penghargaan Khidmah (Ranting)',
+    title: 'PENGHARGAAN KHIDMAH (RANTING)',
     description: 'Penganugerahan dedikasi pengurus ranting MMU/IASS dalam memajukan dakwah dan keorganisasian daerah.',
     badgeColor: 'bg-emerald-100 text-emerald-800 border-emerald-300',
     quota: 3,
@@ -20,7 +20,7 @@ export const INITIAL_CATEGORIES: AwardCategory[] = [
   },
   {
     id: 'cat-2',
-    title: 'Penghargaan Khidmah (Guru)',
+    title: 'PENGHARGAAN KHIDMAH (GURU)',
     description: 'Apresiasi pengabdian asatidz/guru madrasah dengan masa khidmah, keteladanan akhlak, dan integritas tinggi.',
     badgeColor: 'bg-blue-100 text-blue-800 border-blue-300',
     quota: 3,
@@ -37,7 +37,7 @@ export const INITIAL_CATEGORIES: AwardCategory[] = [
   },
   {
     id: 'cat-3',
-    title: 'Penghargaan Khidmah (Alumni)',
+    title: 'PENGHARGAAN KHIDMAH (ALUMNI)',
     description: 'Penghargaan bagi alumni IASS yang istiqamah berkhidmah kepada almamater, umat, dan pesantren.',
     badgeColor: 'bg-teal-100 text-teal-800 border-teal-300',
     quota: 3,
@@ -54,7 +54,7 @@ export const INITIAL_CATEGORIES: AwardCategory[] = [
   },
   {
     id: 'cat-4',
-    title: 'Penghargaan Khidmah (Pengurus)',
+    title: 'PENGHARGAAN KHIDMAH (PENGURUS)',
     description: 'Apresiasi etos kerja kepengurusan pesantren dan kepanitiaan dengan loyalitas dan amanah tertinggi.',
     badgeColor: 'bg-purple-100 text-purple-800 border-purple-300',
     quota: 3,
@@ -71,7 +71,7 @@ export const INITIAL_CATEGORIES: AwardCategory[] = [
   },
   {
     id: 'cat-5',
-    title: 'Penghargaan Santri Terbaik',
+    title: 'PENGHARGAAN SANTRI TERBAIK',
     description: 'Penganugerahan bagi santri mukim berakhlakul karimah, istiqamah jamaah, dan berdisiplin tinggi.',
     badgeColor: 'bg-amber-100 text-amber-800 border-amber-300',
     quota: 3,
@@ -88,7 +88,7 @@ export const INITIAL_CATEGORIES: AwardCategory[] = [
   },
   {
     id: 'cat-6',
-    title: 'Penghargaan Murid Terbaik',
+    title: 'PENGHARGAAN MURID TERBAIK',
     description: 'Penghargaan prestasi akademik madrasah MMU dengan nilai ikhtibar tertinggi dan ketekunan belajar.',
     badgeColor: 'bg-rose-100 text-rose-800 border-rose-300',
     quota: 3,

@@ -152,16 +152,16 @@
       function clearAppDataAndReload() {
         try {
           if ('caches' in window) {
-            caches.keys().then((keys) => Promise.all(keys.map((k) => caches.delete(k))));
+            caches.keys().then((keys) => Promise.all(keys.map((k) => caches.delete(k)))).catch(() => {});
           }
           if ('serviceWorker' in navigator) {
-            navigator.serviceWorker.getRegistrations().then((regs) => {
-              for (const r of regs) r.unregister();
-            });
+            navigator.serviceWorker.getRegistrations().then((regs) =>
+              Promise.all(regs.map((r) => r.unregister()))
+            ).catch(() => {});
           }
           sessionStorage.clear();
         } catch (e) {}
-        window.location.reload(true);
+        window.location.reload();
       }
     </script>
 
@@ -171,11 +171,34 @@
     <script>
       if ('serviceWorker' in navigator) {
         window.addEventListener('load', () => {
-          navigator.serviceWorker.register('/service-worker.js')
-            .then(reg => {
-              reg.update();
+          const host = window.location.hostname || '';
+          const isPreviewProxyHost = host.startsWith('ais-dev-') && host.endsWith('.run.app');
+          const isEmbeddedIframe = (() => {
+            try {
+              return window.self !== window.top;
+            } catch (e) {
+              return true;
+            }
+          })();
+
+          // In AI Studio dev preview or embedded iframe, proxy auth blocks background SW script fetches;
+          // unregister any stale ServiceWorker so browser background update checks do not error.
+          if (isPreviewProxyHost || isEmbeddedIframe) {
+            navigator.serviceWorker.getRegistrations()
+              .then((regs) => Promise.all(regs.map((r) => r.unregister())))
+              .catch(() => {});
+            return;
+          }
+
+          fetch('/service-worker.js', { cache: 'no-store' })
+            .then((res) => {
+              const contentType = res.headers.get('content-type') || '';
+              if (!res.ok || !contentType.includes('javascript')) {
+                return null;
+              }
+              return navigator.serviceWorker.register('/service-worker.js');
             })
-            .catch(err => console.warn('Service Worker registration notice:', err));
+            .catch(() => {});
         });
       }
     </script>

@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { 
   Award, 
   DollarSign, 
@@ -9,19 +9,22 @@ import {
   UserPlus, 
   ChevronLeft, 
   ChevronRight,
+  ChevronDown,
   LogOut,
   X,
-  Cloud,
   CheckCircle2,
   Sparkles,
   RefreshCw
 } from 'lucide-react';
 import { ActiveTab, UserSession } from '../types';
 import { MiladLogo } from './MiladLogo';
+import { getAllowedCategoryIdsForUser } from '../utils/accountRoles';
 
 interface SidebarProps {
   activeTab: ActiveTab;
   setActiveTab: (tab: ActiveTab) => void;
+  activeNominationBranchId?: string;
+  onSelectNominationBranch?: (branchId: string) => void;
   currentUser?: UserSession | null;
   onLogout?: () => void;
   onRefreshData?: () => void;
@@ -30,6 +33,15 @@ interface SidebarProps {
   mobileOpen?: boolean;
   onCloseMobile?: () => void;
 }
+
+const NOMINATION_SUBMENU_ITEMS = [
+  { id: 'cat-1', letter: 'a.', title: 'PENGHARGAAN KHIDMAH (RANTING)' },
+  { id: 'cat-2', letter: 'b.', title: 'PENGHARGAAN KHIDMAH (GURU)' },
+  { id: 'cat-3', letter: 'c.', title: 'PENGHARGAAN KHIDMAH (ALUMNI)' },
+  { id: 'cat-4', letter: 'd.', title: 'PENGHARGAAN KHIDMAH (PENGURUS)' },
+  { id: 'cat-5', letter: 'e.', title: 'PENGHARGAAN SANTRI TERBAIK' },
+  { id: 'cat-6', letter: 'f.', title: 'PENGHARGAAN MURID TERBAIK' },
+];
 
 interface NavGroup {
   groupName: string;
@@ -46,6 +58,8 @@ interface NavGroup {
 export const Sidebar: React.FC<SidebarProps> = ({
   activeTab,
   setActiveTab,
+  activeNominationBranchId = 'cat-1',
+  onSelectNominationBranch,
   currentUser,
   onLogout,
   onRefreshData,
@@ -55,6 +69,13 @@ export const Sidebar: React.FC<SidebarProps> = ({
   onCloseMobile,
 }) => {
   const [internalCollapsed, setInternalCollapsed] = useState(false);
+  const [isNominasiOpen, setIsNominasiOpen] = useState(true);
+
+  useEffect(() => {
+    if (activeTab === 'nominasi') {
+      setIsNominasiOpen(true);
+    }
+  }, [activeTab]);
 
   const collapsed = externalCollapsed !== undefined ? externalCollapsed : internalCollapsed;
   const toggleCollapsed = () => {
@@ -68,81 +89,72 @@ export const Sidebar: React.FC<SidebarProps> = ({
   const isAdmin = currentUser?.category === 'admin' || (currentUser?.role && currentUser.role.toUpperCase().includes('ADMIN'));
   const isPetugas = !isAdmin && (currentUser?.category === 'petugas' || (currentUser?.role && currentUser.role.toUpperCase().includes('PETUGAS')));
 
-  const navGroups: NavGroup[] = [
+  const allowedCategoryIds = React.useMemo(() => {
+    return getAllowedCategoryIdsForUser(currentUser);
+  }, [currentUser]);
+
+  const visibleNominationSubItems = React.useMemo(() => {
+    if (isAdmin) return NOMINATION_SUBMENU_ITEMS;
+    return NOMINATION_SUBMENU_ITEMS.filter((sub) => allowedCategoryIds.includes(sub.id));
+  }, [isAdmin, allowedCategoryIds]);
+
+  const navItems: NavGroup['items'] = [
     {
-      groupName: 'UTAMA',
-      items: [
-        { 
-          id: 'dashboard', 
-          label: 'Dasbor Utama', 
-          icon: <LayoutDashboard className="w-5 h-5" />, 
-          desc: 'Ringkasan & Statistik' 
-        },
-        { 
-          id: 'nominasi', 
-          label: isPetugas ? 'Ketentuan Nominasi' : 'Data Nominasi', 
-          icon: <Award className="w-5 h-5" />, 
-          badge: isPetugas ? 'Syarat' : 'Utama',
-          badgeColor: 'bg-[#8a7c4c] text-white',
-          desc: isPetugas ? 'Syarat 6 Kategori' : 'Pengusul & Penerima' 
-        },
-      ]
+      id: 'dashboard',
+      label: 'Dasbor Utama',
+      icon: <LayoutDashboard className="w-5 h-5" />,
+      desc: 'Ringkasan & Statistik',
     },
     {
-      groupName: 'OPERASIONAL',
-      items: [
-        { 
-          id: 'laporan', 
-          label: 'Laporan Pengisian', 
-          icon: <BarChart3 className="w-5 h-5" />, 
-          badge: 'Admin',
-          badgeColor: 'bg-emerald-700 text-white',
-          desc: 'Audit & Monitoring Akun' 
-        },
-        { 
-          id: 'sertifikat', 
-          label: 'Cetak Sertifikat', 
-          icon: <FileCheck className="w-5 h-5" />, 
-          badge: 'Piagam',
-          badgeColor: 'bg-[#675c37] text-white',
-          desc: 'Generator E-Sertifikat' 
-        },
-        { 
-          id: 'keuangan', 
-          label: 'Laporan Keuangan', 
-          icon: <DollarSign className="w-5 h-5" />, 
-          badge: 'Kas',
-          badgeColor: 'bg-[#8a7c4c] text-white',
-          desc: 'Kas & Transaksi' 
-        },
-        { 
-          id: 'koordinasi', 
-          label: 'Panitia & Tugas', 
-          icon: <Users className="w-5 h-5" />, 
-          desc: 'Rundown & Logistik' 
-        },
-      ]
+      id: 'nominasi',
+      label: isPetugas ? 'Ketentuan Nominasi' : 'Data Nominasi',
+      icon: <Award className="w-5 h-5" />,
+      badge: isPetugas ? 'Syarat' : '6 Cabang',
+      badgeColor: 'bg-[#8a7c4c] text-white',
+      desc: isPetugas ? 'Syarat 6 Kategori' : 'Cabang Penganugrahan',
     },
     {
-      groupName: 'PENGATURAN',
-      items: [
-        { 
-          id: 'akun', 
-          label: 'Kelola Akun', 
-          icon: <UserPlus className="w-5 h-5" />, 
-          desc: 'Manajemen Akun Panitia' 
-        },
-      ]
-    }
+      id: 'laporan',
+      label: 'Laporan Pengisian',
+      icon: <BarChart3 className="w-5 h-5" />,
+      badge: 'Admin',
+      badgeColor: 'bg-emerald-700 text-white',
+      desc: 'Audit & Monitoring Akun',
+    },
+    {
+      id: 'sertifikat',
+      label: 'Cetak Sertifikat',
+      icon: <FileCheck className="w-5 h-5" />,
+      badge: 'Piagam',
+      badgeColor: 'bg-[#675c37] text-white',
+      desc: 'Generator E-Sertifikat',
+    },
+    {
+      id: 'keuangan',
+      label: 'Laporan Keuangan',
+      icon: <DollarSign className="w-5 h-5" />,
+      badge: 'Kas',
+      badgeColor: 'bg-[#8a7c4c] text-white',
+      desc: 'Kas & Transaksi',
+    },
+    {
+      id: 'koordinasi',
+      label: 'Panitia dan Tugas',
+      icon: <Users className="w-5 h-5" />,
+      desc: 'Rundown & Logistik',
+    },
+    {
+      id: 'akun',
+      label: 'Akun',
+      icon: <UserPlus className="w-5 h-5" />,
+      desc: 'Manajemen Akun Panitia',
+    },
   ];
 
   // Filter items if user is Petugas (strictly limited to Ketentuan Nominasi only, Dasbor Utama disembunyikan)
-  const filteredNavGroups = navGroups.map(group => ({
-    ...group,
-    items: isPetugas 
-      ? group.items.filter(item => item.id === 'nominasi')
-      : group.items
-  })).filter(group => group.items.length > 0);
+  const visibleNavItems = isPetugas
+    ? navItems.filter((item) => item.id === 'nominasi')
+    : navItems;
 
   return (
     <>
@@ -243,30 +255,35 @@ export const Sidebar: React.FC<SidebarProps> = ({
           </button>
         </div>
 
-        {/* Nav List Grouped */}
-        <nav className="flex-1 space-y-3 overflow-y-auto no-scrollbar pr-0.5">
-          {filteredNavGroups.map((group, groupIdx) => (
-            <div key={groupIdx} className="space-y-1">
-              {!collapsed && (
-                <div className="px-3 pt-1 pb-0.5">
-                  <span className="text-[9px] font-bold tracking-widest text-[#7c786e] uppercase">
-                    {group.groupName}
-                  </span>
-                </div>
-              )}
+        {/* Nav List Ordered 1 - 7 with Nested Data Nominasi (a - f) */}
+        <nav className="flex-1 space-y-1 overflow-y-auto no-scrollbar pr-0.5">
+          {visibleNavItems.map((item, idx) => {
+            const isActive = activeTab === item.id;
+            const isNominasi = item.id === 'nominasi';
+            const navNumber = `${idx + 1}.`;
 
-              {group.items.map((item) => {
-                const isActive = activeTab === item.id;
-                return (
+            return (
+              <div key={item.id} className="space-y-1">
+                <div className="relative flex items-center">
                   <button
-                    key={item.id}
                     type="button"
-                    onClick={() => setActiveTab(item.id)}
-                    title={collapsed ? `${item.label} (${item.desc})` : undefined}
+                    onClick={() => {
+                      if (isNominasi && !collapsed) {
+                        if (activeTab === 'nominasi') {
+                          setIsNominasiOpen((prev) => !prev);
+                        } else {
+                          setIsNominasiOpen(true);
+                          setActiveTab(item.id);
+                        }
+                      } else {
+                        setActiveTab(item.id);
+                      }
+                    }}
+                    title={collapsed ? `${navNumber} ${item.label} (${item.desc})` : undefined}
                     className={`w-full flex items-center transition-all duration-150 cursor-pointer group relative ${
                       collapsed 
                         ? 'justify-center p-3 rounded-xl' 
-                        : 'px-3 py-2.5 space-x-3 text-left rounded-xl'
+                        : 'px-3 py-2.5 space-x-2.5 text-left rounded-xl'
                     } ${
                       isActive
                         ? 'bg-[#8a7c4c] text-white font-bold shadow-xs'
@@ -285,12 +302,25 @@ export const Sidebar: React.FC<SidebarProps> = ({
 
                     {!collapsed && (
                       <div className="flex-1 min-w-0">
-                        <div className="flex items-center justify-between">
-                          <span className="text-xs truncate tracking-tight">{item.label}</span>
-                          {item.badge && !isActive && (
-                            <span className="text-[9px] px-1.5 py-0.2 rounded font-bold bg-[#8a7c4c]/15 text-[#675c37]">
-                              {item.badge}
+                        <div className="flex items-center justify-between gap-1">
+                          <span className="text-xs truncate tracking-tight">
+                            <span className={`font-mono mr-1 ${isActive ? 'text-white/90' : 'text-[#8a7c4c] font-bold'}`}>
+                              {navNumber}
                             </span>
+                            {item.label}
+                          </span>
+                          {isNominasi ? (
+                            <ChevronDown
+                              className={`w-3.5 h-3.5 shrink-0 transition-transform duration-200 ${
+                                isNominasiOpen ? 'rotate-180' : ''
+                              } ${isActive ? 'text-white' : 'text-[#675c37]'}`}
+                            />
+                          ) : (
+                            item.badge && !isActive && (
+                              <span className="text-[9px] px-1.5 py-0.2 rounded font-bold bg-[#8a7c4c]/15 text-[#675c37] shrink-0">
+                                {item.badge}
+                              </span>
+                            )
                           )}
                         </div>
                         <p className={`text-[10px] truncate leading-tight ${isActive ? 'text-white/90' : 'text-[#7c786e]'}`}>
@@ -302,15 +332,47 @@ export const Sidebar: React.FC<SidebarProps> = ({
                     {/* Floating Tooltip preview when collapsed */}
                     {collapsed && (
                       <div className="absolute left-full ml-3 px-3 py-1.5 bg-[#24211c] text-white text-xs font-bold rounded-lg shadow-xl whitespace-nowrap opacity-0 group-hover:opacity-100 transition-opacity duration-200 pointer-events-none z-50">
-                        <div className="text-[#c3b68b] font-bold">{item.label}</div>
+                        <div className="text-[#c3b68b] font-bold">{navNumber} {item.label}</div>
                         <div className="text-[10px] text-[#efede7]/70 font-normal">{item.desc}</div>
                       </div>
                     )}
                   </button>
-                );
-              })}
-            </div>
-          ))}
+                </div>
+
+                {/* Submenu a - f untuk Data Nominasi */}
+                {isNominasi && !collapsed && isNominasiOpen && (
+                  <div className="ml-4 pl-2.5 border-l-2 border-[#c3b68b]/60 space-y-1 py-0.5">
+                    {visibleNominationSubItems.map((sub) => {
+                      const isSubActive = activeTab === 'nominasi' && activeNominationBranchId === sub.id;
+                      return (
+                        <button
+                          key={sub.id}
+                          type="button"
+                          onClick={() => {
+                            if (onSelectNominationBranch) {
+                              onSelectNominationBranch(sub.id);
+                            } else {
+                              setActiveTab('nominasi');
+                            }
+                          }}
+                          className={`w-full flex items-start gap-2 px-2.5 py-1.5 rounded-lg text-[10.5px] leading-snug text-left transition-all cursor-pointer ${
+                            isSubActive
+                              ? 'bg-[#8a7c4c]/15 text-[#675c37] font-extrabold border border-[#8a7c4c]/40 shadow-2xs'
+                              : 'text-[#4a463e] hover:text-[#24211c] hover:bg-black/5 font-semibold border border-transparent'
+                          }`}
+                        >
+                          <span className={`font-mono shrink-0 ${isSubActive ? 'text-[#8a7c4c] font-black' : 'text-[#8a7c4c]'}`}>
+                            {sub.letter}
+                          </span>
+                          <span className="flex-1 uppercase tracking-tight">{sub.title}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+            );
+          })}
         </nav>
 
         {/* Sidebar Footer */}
@@ -422,36 +484,84 @@ export const Sidebar: React.FC<SidebarProps> = ({
             )}
 
             <div className="flex-1 space-y-1 overflow-y-auto no-scrollbar">
-              {filteredNavGroups.map((group, gIdx) => (
-                <div key={gIdx} className="space-y-1 mb-3">
-                  <span className="text-[9px] font-bold uppercase tracking-widest text-[#7c786e] px-2 block">
-                    {group.groupName}
-                  </span>
-                  {group.items.map((item) => {
-                    const isActive = activeTab === item.id;
-                    return (
-                      <button
-                        key={item.id}
-                        type="button"
-                        onClick={() => {
+              {visibleNavItems.map((item, idx) => {
+                const isActive = activeTab === item.id;
+                const isNominasi = item.id === 'nominasi';
+                const navNumber = `${idx + 1}.`;
+
+                return (
+                  <div key={item.id} className="space-y-1">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (isNominasi) {
+                          if (activeTab === 'nominasi') {
+                            setIsNominasiOpen((prev) => !prev);
+                          } else {
+                            setIsNominasiOpen(true);
+                            setActiveTab(item.id);
+                          }
+                        } else {
                           setActiveTab(item.id);
                           if (onCloseMobile) onCloseMobile();
-                        }}
-                        className={`w-full flex items-center space-x-3 px-3 py-2.5 rounded-xl text-xs font-semibold transition cursor-pointer ${
-                          isActive
-                            ? 'bg-[#8a7c4c] text-white shadow-xs font-bold'
-                            : 'text-[#4a463e] hover:bg-black/5 hover:text-[#24211c]'
-                        }`}
-                      >
-                        <div className={isActive ? 'text-white' : 'text-[#675c37]'}>
-                          {item.icon}
-                        </div>
-                        <span className="flex-1 text-left">{item.label}</span>
-                      </button>
-                    );
-                  })}
-                </div>
-              ))}
+                        }
+                      }}
+                      className={`w-full flex items-center space-x-3 px-3 py-2.5 rounded-xl text-xs font-semibold transition cursor-pointer ${
+                        isActive
+                          ? 'bg-[#8a7c4c] text-white shadow-xs font-bold'
+                          : 'text-[#4a463e] hover:bg-black/5 hover:text-[#24211c]'
+                      }`}
+                    >
+                      <div className={isActive ? 'text-white' : 'text-[#675c37]'}>
+                        {item.icon}
+                      </div>
+                      <span className="flex-1 text-left">
+                        <span className={`font-mono mr-1.5 ${isActive ? 'text-white/90' : 'text-[#8a7c4c] font-bold'}`}>
+                          {navNumber}
+                        </span>
+                        {item.label}
+                      </span>
+                      {isNominasi && (
+                        <ChevronDown
+                          className={`w-4 h-4 shrink-0 transition-transform duration-200 ${
+                            isNominasiOpen ? 'rotate-180' : ''
+                          } ${isActive ? 'text-white' : 'text-[#675c37]'}`}
+                        />
+                      )}
+                    </button>
+
+                    {isNominasi && isNominasiOpen && (
+                      <div className="ml-4 pl-2.5 border-l-2 border-[#c3b68b]/60 space-y-1 py-0.5">
+                        {visibleNominationSubItems.map((sub) => {
+                          const isSubActive = activeTab === 'nominasi' && activeNominationBranchId === sub.id;
+                          return (
+                            <button
+                              key={sub.id}
+                              type="button"
+                              onClick={() => {
+                                if (onSelectNominationBranch) {
+                                  onSelectNominationBranch(sub.id);
+                                } else {
+                                  setActiveTab('nominasi');
+                                }
+                                if (onCloseMobile) onCloseMobile();
+                              }}
+                              className={`w-full flex items-start gap-2 px-2.5 py-2 rounded-lg text-[11px] leading-snug text-left transition-all cursor-pointer ${
+                                isSubActive
+                                  ? 'bg-[#8a7c4c]/15 text-[#675c37] font-extrabold border border-[#8a7c4c]/40'
+                                  : 'text-[#4a463e] hover:text-[#24211c] hover:bg-black/5 font-semibold border border-transparent'
+                              }`}
+                            >
+                              <span className="font-mono text-[#8a7c4c] font-bold shrink-0">{sub.letter}</span>
+                              <span className="flex-1 uppercase tracking-tight">{sub.title}</span>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
             </div>
 
             {currentUser && onLogout && (

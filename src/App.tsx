@@ -113,6 +113,9 @@ export default function App() {
     return 'dashboard';
   });
 
+  // Cabang penganugerahan aktif yang dipilih melalui Sidebar atau tampilan Nominasi
+  const [activeNominationBranchId, setActiveNominationBranchId] = useState<string>('cat-1');
+
   // Navigasi Tab dengan dukungan riwayat peramban & gesture swipe kembali (edge-swipe back)
   const handleTabChange = (newTab: ActiveTab) => {
     if (newTab === activeTab) return;
@@ -361,8 +364,16 @@ export default function App() {
       const saved = localStorage.getItem('sie_categories');
       if (saved) {
         const parsed = JSON.parse(saved);
-        if (Array.isArray(parsed) && parsed.length === 6 && parsed.some((c: AwardCategory) => c.title.includes('Khidmah'))) {
-          return parsed;
+        if (Array.isArray(parsed) && parsed.length === 6 && parsed.some((c: AwardCategory) => (c.title || '').toLowerCase().includes('khidmah'))) {
+          const normalized = parsed.map((c: AwardCategory) => {
+            const official = INITIAL_CATEGORIES.find((init) => init.id === c.id);
+            if (official && (c.title || '').toLowerCase() === official.title.toLowerCase()) {
+              return { ...c, title: official.title };
+            }
+            return c;
+          });
+          localStorage.setItem('sie_categories', JSON.stringify(normalized));
+          return normalized;
         }
       }
       // Migrate to new 6 official Sidogiri award categories
@@ -964,6 +975,12 @@ export default function App() {
     return getAllowedCategoryIdsForUser(currentUser);
   }, [currentUser]);
 
+  useEffect(() => {
+    if (allowedCategoryIds.length > 0 && !allowedCategoryIds.includes(activeNominationBranchId)) {
+      setActiveNominationBranchId(allowedCategoryIds[0]);
+    }
+  }, [allowedCategoryIds, activeNominationBranchId]);
+
   const userVisibleCategories = React.useMemo(() => {
     if (!currentUser || currentUser.category === 'admin') return categories;
     return categories.filter((c) => allowedCategoryIds.includes(c.id));
@@ -1032,6 +1049,11 @@ export default function App() {
         <Sidebar
           activeTab={activeTab}
           setActiveTab={handleTabChange}
+          activeNominationBranchId={activeNominationBranchId}
+          onSelectNominationBranch={(branchId) => {
+            setActiveNominationBranchId(branchId);
+            handleTabChange('nominasi');
+          }}
           currentUser={currentUser}
           onLogout={handleLogout}
           onRefreshData={() => window.location.reload()}
@@ -1078,6 +1100,8 @@ export default function App() {
                 <NominationsView
                   nominations={userVisibleNominations}
                   categories={userVisibleCategories}
+                  activeCategoryId={activeNominationBranchId}
+                  onChangeActiveCategoryId={setActiveNominationBranchId}
                   onUpdateCategory={handleUpdateCategory}
                   onAddNomination={handleAddNomination}
                   onUpdateNomination={handleUpdateNomination}
