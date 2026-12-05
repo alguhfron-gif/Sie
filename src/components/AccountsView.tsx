@@ -40,9 +40,11 @@ import {
   Phone,
   LayoutGrid,
   Table as TableIcon,
+  Save,
+  Cloud,
 } from 'lucide-react';
 import ExcelJS from 'exceljs';
-import { CommitteeAccount, UserSession, AccountRoleType } from '../types';
+import { CommitteeAccount, UserSession, AccountRoleType, WhatsAppContact } from '../types';
 import { ContentHeader } from './ContentHeader';
 import { subscribeUserPresence, UserPresence } from '../services/presenceService';
 import {
@@ -72,6 +74,8 @@ export interface ParsedExcelAccount {
 
 interface AccountsViewProps {
   accounts: CommitteeAccount[];
+  whatsappContacts?: WhatsAppContact[];
+  onBulkSaveWhatsAppContacts?: (accounts: CommitteeAccount[]) => Promise<void>;
   onAddAccount: (newAcc: Omit<CommitteeAccount, 'id'>) => Promise<void>;
   onAddBatchAccounts?: (newAccs: Array<Omit<CommitteeAccount, 'id'>>) => Promise<void>;
   onDeleteAccount: (id: string) => Promise<void>;
@@ -83,6 +87,8 @@ interface AccountsViewProps {
 
 export const AccountsView: React.FC<AccountsViewProps> = ({
   accounts,
+  whatsappContacts = [],
+  onBulkSaveWhatsAppContacts,
   onAddAccount,
   onAddBatchAccounts,
   onDeleteAccount,
@@ -112,11 +118,17 @@ export const AccountsView: React.FC<AccountsViewProps> = ({
     return () => unsubscribe();
   }, []);
 
-  // View Mode (Kartu atau Tabel dengan kolom Nomor WA) & Inline Quick WA Editor
-  const [viewMode, setViewMode] = useState<'cards' | 'table'>('cards');
+  // View Mode (Kartu, Tabel, atau Wadah Nomor WA Firebase) & Inline Quick WA Editor
+  const [viewMode, setViewMode] = useState<'cards' | 'table' | 'wa_vault'>('cards');
   const [inlineWaEditId, setInlineWaEditId] = useState<string | null>(null);
   const [inlineWaValue, setInlineWaValue] = useState('');
   const [savingInlineWaId, setSavingInlineWaId] = useState<string | null>(null);
+
+  // State Wadah Nomor WA (Firebase Container)
+  const [waDrafts, setWaDrafts] = useState<Record<string, string>>({});
+  const [dirtyWaIds, setDirtyWaIds] = useState<Record<string, boolean>>({});
+  const [waVaultFilter, setWaVaultFilter] = useState<'all' | 'petugas' | 'missing'>('all');
+  const [isSavingAllWa, setIsSavingAllWa] = useState(false);
 
   // Modal State Single
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
@@ -223,6 +235,65 @@ export const AccountsView: React.FC<AccountsViewProps> = ({
       presenceMap[a.id]?.status === 'online' ||
       presenceMap[a.name.toLowerCase().trim()]?.status === 'online'
   ).length;
+
+  // Map dokumen koleksi Firebase `whatsapp_contacts` berdasarkan accountId
+  const firebaseWaMap = useMemo(() => {
+    const map: Record<string, WhatsAppContact> = {};
+    whatsappContacts.forEach((contact) => {
+      if (contact.accountId) map[contact.accountId] = contact;
+      if (contact.id) map[contact.id] = contact;
+    });
+    return map;
+  }, [whatsappContacts]);
+
+  // Sinkronkan draft input Wadah WA dengan daftar akun (pertahankan input yang sedang diedit)
+  React.useEffect(() => {
+    setWaDrafts((prev) => {
+      const next: Record<string, string> = { ...prev };
+      accounts.forEach((acc) => {
+        if (!dirtyWaIds[acc.id]) {
+          next[acc.id] = acc.phone || firebaseWaMap[acc.id]?.phone || '';
+        }
+      });
+      return next;
+    });
+  }, [accounts, firebaseWaMap, dirtyWaIds]);
+
+  const waVaultAccounts = useMemo(() => {
+    return filteredAccounts.filter((acc) => {
+      if (waVaultFilter === 'petugas' && acc.category !== 'petugas') return false;
+      if (waVaultFilter === 'missing') {
+        const currentPhone = (waDrafts[acc.id] ?? acc.phone ?? '').trim();
+        if (currentPhone.length > 0) return false;
+      }
+      return true;
+    });
+  }, [filteredAccounts, waVaultFilter, waDrafts]);
+
+  const waStats = useMemo(() => {
+    let savedInFirebase = 0;
+    let missingCount = 0;
+    let dirtyCount = 0;
+
+    accounts.forEach((acc) => {
+      const fbPhone = (firebaseWaMap[acc.id]?.phone || acc.phone || '').trim();
+      const draftPhone = (waDrafts[acc.id] ?? acc.phone ?? '').trim();
+      if (fbPhone && normalizeWhatsAppNumber(fbPhone)) {
+        savedInFirebase += 1;
+      } else if (!fbPhone) {
+        missingCount += 1;
+      }
+      if (draftPhone !== (acc.phone || '').trim()) {
+        dirtyCount += 1;
+      }
+    });
+
+    return {
+      savedInFirebase,
+      missingCount,
+      dirtyCount,
+    };
+  }, [accounts, firebaseWaMap, waDrafts]);
 
   // Download Format Template Excel untuk Penambahan Akun
   const handleDownloadExcelTemplate = async () => {
@@ -729,12 +800,66 @@ export const AccountsView: React.FC<AccountsViewProps> = ({
     try {
       await onUpdateAccount({ ...acc, phone: cleaned });
       setInlineWaEditId(null);
-      setSuccessMsg(`Nomor WA untuk akun ${acc.name} berhasil disimpan!`);
+      setSuccessMsg(`Nomor WA untuk akun ${acc.name} berhasil disimpan ke Firebase!`);
     } catch (err) {
       console.error('Failed to update WA number:', err);
       setErrorMsg('Gagal menyimpan Nomor WA. Silakan coba lagi.');
     } finally {
       setSavingInlineWaId(null);
+    }
+  };
+
+  const handleWaDraftChange = (accountId: string, value: string) => {
+    setWaDrafts((prev) => ({ ...prev, [accountId]: value }));
+    setDirtyWaIds((prev) => ({ ...prev, [accountId]: true }));
+  };
+
+  const handleSaveSingleWaFromVault = async (acc: CommitteeAccount) => {
+    const draftPhone = (waDrafts[acc.id] ?? acc.phone ?? '').trim();
+    setSavingInlineWaId(acc.id);
+    try {
+      await onUpdateAccount({ ...acc, phone: draftPhone });
+      setDirtyWaIds((prev) => {
+        const next = { ...prev };
+        delete next[acc.id];
+        return next;
+      });
+      setSuccessMsg(`Nomor WA ${acc.name} berhasil disimpan ke wadah Firebase!`);
+    } catch (err) {
+      console.error('Failed saving single WA to Firebase:', err);
+      setErrorMsg(`Gagal menyimpan Nomor WA ${acc.name} ke Firebase.`);
+    } finally {
+      setSavingInlineWaId(null);
+    }
+  };
+
+  const handleSaveAllWaToFirebase = async () => {
+    setIsSavingAllWa(true);
+    setErrorMsg(null);
+    try {
+      const updatedAccounts = accounts.map((acc) => ({
+        ...acc,
+        phone: (waDrafts[acc.id] ?? acc.phone ?? '').trim(),
+      }));
+
+      if (onBulkSaveWhatsAppContacts) {
+        await onBulkSaveWhatsAppContacts(updatedAccounts);
+      } else {
+        for (const updated of updatedAccounts) {
+          await onUpdateAccount(updated);
+        }
+      }
+
+      setDirtyWaIds({});
+      const filledTotal = updatedAccounts.filter((a) => (a.phone || '').trim().length > 0).length;
+      setSuccessMsg(
+        `Berhasil menyimpan ${filledTotal} Nomor WA ke wadah Firebase Firestore (koleksi whatsapp_contacts & committee_accounts)!`
+      );
+    } catch (err) {
+      console.error('Failed bulk saving WA contacts to Firebase:', err);
+      setErrorMsg('Gagal menyimpan daftar Nomor WA ke Firebase. Periksa koneksi internet Anda.');
+    } finally {
+      setIsSavingAllWa(false);
     }
   };
 
@@ -975,6 +1100,20 @@ export const AccountsView: React.FC<AccountsViewProps> = ({
             >
               <FileSpreadsheet className="w-4 h-4 text-emerald-300" />
               <span>📥 Unggah via Excel (.xlsx)</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setViewMode(viewMode === 'wa_vault' ? 'cards' : 'wa_vault')}
+              className={`px-3.5 py-2 font-bold rounded-xl shadow-xs transition flex items-center justify-center space-x-1.5 text-xs cursor-pointer shrink-0 ${
+                viewMode === 'wa_vault'
+                  ? 'bg-emerald-700 text-white ring-2 ring-emerald-300'
+                  : 'bg-emerald-50 hover:bg-emerald-100 text-emerald-900 border border-emerald-300'
+              }`}
+              title="Buka Wadah Penyimpanan Nomor WhatsApp di Firebase"
+            >
+              <Phone className={`w-4 h-4 ${viewMode === 'wa_vault' ? 'text-emerald-200' : 'text-emerald-600'}`} />
+              <span>Wadah No. WA (Firebase)</span>
             </button>
 
             <button
@@ -1287,9 +1426,269 @@ export const AccountsView: React.FC<AccountsViewProps> = ({
               <TableIcon className="w-3.5 h-3.5" />
               <span className="hidden sm:inline">Tabel</span>
             </button>
+            <button
+              type="button"
+              onClick={() => setViewMode('wa_vault')}
+              className={`px-2.5 py-1.5 rounded-lg text-[11px] font-bold flex items-center space-x-1 transition cursor-pointer ${
+                viewMode === 'wa_vault'
+                  ? 'bg-emerald-600 text-white shadow-xs'
+                  : 'text-emerald-800 hover:bg-emerald-50'
+              }`}
+              title="Wadah Nomor WhatsApp Petugas (Firebase Firestore)"
+            >
+              <Phone className="w-3.5 h-3.5" />
+              <span className="hidden sm:inline">Wadah WA</span>
+            </button>
           </div>
         </div>
       </div>
+
+      {/* Wadah Khusus Nomor WhatsApp Petugas & Panitia (Tersimpan di Firebase Firestore) */}
+      {viewMode === 'wa_vault' && (
+        <div className="bg-white rounded-3xl border border-emerald-200/90 shadow-sm overflow-hidden">
+          <div className="bg-[#faf8f4] border-b border-[#dcd7cb] p-4 sm:p-5 space-y-4">
+            <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+              <div className="flex items-start space-x-3">
+                <div className="w-11 h-11 rounded-2xl bg-emerald-600 text-white flex items-center justify-center shrink-0 shadow-xs">
+                  <Cloud className="w-5 h-5" />
+                </div>
+                <div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <h2 className="text-base font-black text-[#24211c]">
+                      Wadah Penyimpanan Nomor WhatsApp (Firebase)
+                    </h2>
+                    <span className="text-[10px] font-extrabold px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800 border border-emerald-300">
+                      Realtime Firestore Sync
+                    </span>
+                  </div>
+                  <p className="text-xs text-[#7c7b77] mt-0.5 leading-relaxed">
+                    Kelola dan simpan seluruh nomor WhatsApp petugas &amp; panitia secara terpusat ke database Firebase. Nomor yang tersimpan di wadah ini otomatis terhubung ke tombol <strong>Ingatkan WA</strong> di menu Laporan Pengisian.
+                  </p>
+                </div>
+              </div>
+
+              <button
+                type="button"
+                onClick={handleSaveAllWaToFirebase}
+                disabled={isSavingAllWa}
+                className="shrink-0 px-4 py-2.5 bg-emerald-700 hover:bg-emerald-800 text-white font-black rounded-2xl shadow-sm transition flex items-center justify-center space-x-2 text-xs cursor-pointer disabled:opacity-50"
+              >
+                {isSavingAllWa ? (
+                  <>
+                    <RefreshCw className="w-4 h-4 animate-spin" />
+                    <span>Menyimpan ke Firebase...</span>
+                  </>
+                ) : (
+                  <>
+                    <Save className="w-4 h-4" />
+                    <span>
+                      Simpan Semua ke Firebase
+                      {waStats.dirtyCount > 0 ? ` (${waStats.dirtyCount} Perubahan)` : ''}
+                    </span>
+                  </>
+                )}
+              </button>
+            </div>
+
+            {/* Ringkasan Status Wadah Firebase & Filter */}
+            <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 pt-1">
+              <div className="flex flex-wrap items-center gap-2 text-[11px]">
+                <span className="inline-flex items-center space-x-1.5 px-3 py-1 rounded-xl bg-white border border-slate-200 font-bold text-slate-700">
+                  <Database className="w-3.5 h-3.5 text-emerald-600" />
+                  <span>Tersimpan di Firebase:</span>
+                  <strong className="font-mono text-emerald-700">
+                    {waStats.savedInFirebase} / {accounts.length} Akun
+                  </strong>
+                </span>
+                <span className="inline-flex items-center space-x-1.5 px-3 py-1 rounded-xl bg-amber-50 border border-amber-200 font-bold text-amber-800">
+                  <AlertCircle className="w-3.5 h-3.5 text-amber-600" />
+                  <span>Belum Ada No. WA:</span>
+                  <strong className="font-mono">{waStats.missingCount} Akun</strong>
+                </span>
+              </div>
+
+              <div className="flex items-center p-1 bg-white rounded-xl border border-slate-200 self-start md:self-auto">
+                <button
+                  type="button"
+                  onClick={() => setWaVaultFilter('all')}
+                  className={`px-3 py-1 rounded-lg text-[11px] font-bold transition cursor-pointer ${
+                    waVaultFilter === 'all' ? 'bg-[#8a7c4c] text-white' : 'text-slate-600 hover:text-slate-900'
+                  }`}
+                >
+                  Semua ({filteredAccounts.length})
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setWaVaultFilter('petugas')}
+                  className={`px-3 py-1 rounded-lg text-[11px] font-bold transition cursor-pointer ${
+                    waVaultFilter === 'petugas' ? 'bg-sky-600 text-white' : 'text-slate-600 hover:text-slate-900'
+                  }`}
+                >
+                  Khusus Petugas ({filteredAccounts.filter((a) => a.category === 'petugas').length})
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setWaVaultFilter('missing')}
+                  className={`px-3 py-1 rounded-lg text-[11px] font-bold transition cursor-pointer ${
+                    waVaultFilter === 'missing' ? 'bg-amber-600 text-white' : 'text-slate-600 hover:text-slate-900'
+                  }`}
+                >
+                  Belum Diisi
+                </button>
+              </div>
+            </div>
+          </div>
+
+          {waVaultAccounts.length > 0 ? (
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-xs border-collapse">
+                <thead>
+                  <tr className="bg-slate-50 text-slate-700 font-black uppercase tracking-wider text-[10px] border-b border-slate-200">
+                    <th className="py-3 px-4 w-10 text-center">No</th>
+                    <th className="py-3 px-4">Nama &amp; Identitas Akun</th>
+                    <th className="py-3 px-4">Jabatan / Role</th>
+                    <th className="py-3 px-4 min-w-[260px]">Kolom Nomor WhatsApp (WA)</th>
+                    <th className="py-3 px-4">Status Wadah Firebase</th>
+                    <th className="py-3 px-4 text-right">Simpan</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {waVaultAccounts.map((acc, idx) => {
+                    const roleOpt = getRoleOptionById(acc.accountType || (acc.category === 'admin' ? 'panitia' : 'madrasah'));
+                    const isAdminAcc = roleOpt.category === 'admin';
+                    const draftValue = waDrafts[acc.id] ?? acc.phone ?? '';
+                    const normalizedDraft = normalizeWhatsAppNumber(draftValue);
+                    const fbContact = firebaseWaMap[acc.id];
+                    const savedPhone = (fbContact?.phone || acc.phone || '').trim();
+                    const isDirty = draftValue.trim() !== (acc.phone || '').trim();
+                    const isSyncedInFirebase = Boolean(fbContact && normalizeWhatsAppNumber(fbContact.phone) && !isDirty);
+
+                    return (
+                      <tr key={acc.id} className="hover:bg-emerald-50/30 transition">
+                        <td className="py-3 px-4 text-center font-mono text-slate-400">{idx + 1}</td>
+                        <td className="py-3 px-4">
+                          <div className="flex items-center space-x-2.5">
+                            <div
+                              className={`w-8 h-8 rounded-xl flex items-center justify-center text-xs shrink-0 ${
+                                acc.avatarBg || (isAdminAcc ? 'bg-[#00a65a] text-white font-bold' : 'bg-sky-500 text-white font-bold')
+                              }`}
+                            >
+                              {acc.name.charAt(0)}
+                            </div>
+                            <div>
+                              <p className="font-extrabold text-slate-900">{acc.name}</p>
+                              <div className="flex items-center gap-1.5 mt-0.5">
+                                <span className="font-mono text-[10px] font-bold text-emerald-800 bg-emerald-50 px-1.5 rounded border border-emerald-200">
+                                  {acc.idPersonalia || acc.id}
+                                </span>
+                                {acc.username && (
+                                  <span className="font-mono text-[10px] text-slate-500">@{acc.username}</span>
+                                )}
+                              </div>
+                            </div>
+                          </div>
+                        </td>
+                        <td className="py-3 px-4">
+                          <span
+                            className={`inline-block px-2 py-0.5 rounded-full text-[10px] font-black uppercase border ${
+                              isAdminAcc ? 'bg-emerald-50 text-emerald-800 border-emerald-200' : 'bg-sky-50 text-sky-800 border-sky-200'
+                            }`}
+                          >
+                            {roleOpt.label}
+                          </span>
+                          <p className="text-[11px] text-slate-500 mt-0.5">{acc.role}</p>
+                        </td>
+                        <td className="py-3 px-4">
+                          <div className="space-y-1">
+                            <div className="relative">
+                              <Phone className={`w-3.5 h-3.5 absolute left-3 top-2.5 ${normalizedDraft ? 'text-emerald-600' : 'text-slate-400'}`} />
+                              <input
+                                type="tel"
+                                value={draftValue}
+                                onChange={(e) => handleWaDraftChange(acc.id, e.target.value)}
+                                onKeyDown={(e) => {
+                                  if (e.key === 'Enter') {
+                                    e.preventDefault();
+                                    handleSaveSingleWaFromVault(acc);
+                                  }
+                                }}
+                                placeholder="Contoh: 081234567890"
+                                className={`w-full pl-9 pr-3 py-2 rounded-xl font-mono text-xs font-bold text-slate-900 border focus:outline-none focus:ring-2 ${
+                                  isDirty
+                                    ? 'bg-amber-50/70 border-amber-400 focus:ring-amber-500'
+                                    : normalizedDraft
+                                    ? 'bg-emerald-50/50 border-emerald-300 focus:ring-emerald-500'
+                                    : 'bg-slate-50 border-slate-200 focus:ring-emerald-500'
+                                }`}
+                              />
+                            </div>
+                            {normalizedDraft ? (
+                              <span className="inline-block text-[10px] font-mono font-semibold text-emerald-700">
+                                Format WA: +{normalizedDraft}
+                              </span>
+                            ) : draftValue.trim() ? (
+                              <span className="inline-block text-[10px] font-semibold text-rose-600">
+                                Format nomor WA belum valid (minimal 8 digit)
+                              </span>
+                            ) : null}
+                          </div>
+                        </td>
+                        <td className="py-3 px-4">
+                          {isDirty ? (
+                            <span className="inline-flex items-center space-x-1 text-[10px] font-extrabold text-amber-800 bg-amber-100 border border-amber-300 px-2.5 py-1 rounded-full">
+                              <AlertCircle className="w-3 h-3" />
+                              <span>Belum Disimpan</span>
+                            </span>
+                          ) : isSyncedInFirebase ? (
+                            <span className="inline-flex items-center space-x-1 text-[10px] font-extrabold text-emerald-800 bg-emerald-100 border border-emerald-300 px-2.5 py-1 rounded-full">
+                              <CheckCheck className="w-3 h-3" />
+                              <span>Tersimpan di Firebase</span>
+                            </span>
+                          ) : savedPhone ? (
+                            <span className="inline-flex items-center space-x-1 text-[10px] font-bold text-sky-800 bg-sky-50 border border-sky-200 px-2.5 py-1 rounded-full">
+                              <Database className="w-3 h-3" />
+                              <span>Tersedia (Klik Simpan Semua)</span>
+                            </span>
+                          ) : (
+                            <span className="inline-flex items-center space-x-1 text-[10px] font-bold text-slate-500 bg-slate-100 border border-slate-200 px-2.5 py-1 rounded-full">
+                              <span>Kosong</span>
+                            </span>
+                          )}
+                        </td>
+                        <td className="py-3 px-4 text-right">
+                          <button
+                            type="button"
+                            onClick={() => handleSaveSingleWaFromVault(acc)}
+                            disabled={savingInlineWaId === acc.id}
+                            className={`px-3 py-1.5 rounded-xl text-[11px] font-extrabold transition cursor-pointer inline-flex items-center space-x-1 disabled:opacity-50 ${
+                              isDirty
+                                ? 'bg-emerald-600 hover:bg-emerald-700 text-white shadow-xs'
+                                : 'bg-slate-100 hover:bg-emerald-600 hover:text-white text-slate-700'
+                            }`}
+                          >
+                            <Save className="w-3.5 h-3.5" />
+                            <span>{savingInlineWaId === acc.id ? 'Menyimpan...' : 'Simpan'}</span>
+                          </button>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          ) : (
+            <div className="p-10 text-center space-y-2">
+              <Phone className="w-10 h-10 text-emerald-300 mx-auto" />
+              <p className="text-sm font-extrabold text-slate-700">
+                Tidak ada data akun pada filter wadah WA ini
+              </p>
+              <p className="text-xs text-slate-500">
+                Semua nomor WA pada filter terpilih sudah terisi atau ubah kata kunci pencarian.
+              </p>
+            </div>
+          )}
+        </div>
+      )}
 
       {/* Account Table View (Kolom Nomor WA Terstruktur) */}
       {viewMode === 'table' && filteredAccounts.length > 0 && (
@@ -1682,7 +2081,7 @@ export const AccountsView: React.FC<AccountsViewProps> = ({
       </div>
       )}
 
-      {filteredAccounts.length === 0 && (
+      {viewMode !== 'wa_vault' && filteredAccounts.length === 0 && (
         <div className="bg-white rounded-3xl border border-slate-200 p-12 text-center space-y-3">
           <Users className="w-12 h-12 text-slate-300 mx-auto" />
           <h3 className="text-base font-extrabold text-slate-700">Tidak ada akun ditemukan</h3>

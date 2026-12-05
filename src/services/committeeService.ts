@@ -14,6 +14,10 @@ import {
 } from '../firebase';
 import { CommitteeTask, InventoryItem, RundownItem, CommitteeAccount } from '../types';
 import { INITIAL_TASKS, INITIAL_INVENTORY, INITIAL_RUNDOWN, INITIAL_ACCOUNTS } from '../data/initialData';
+import {
+  saveWhatsAppContactToFirestore,
+  deleteWhatsAppContactFromFirestore,
+} from './whatsappContactsService';
 
 const TASKS_COLLECTION = 'committee_tasks';
 const INVENTORY_COLLECTION = 'committee_inventory';
@@ -314,6 +318,9 @@ export async function addCommitteeAccountToFirestore(
   const docRef = doc(db, ACCOUNTS_COLLECTION, docId);
   try {
     await resilientSetDoc(docRef, JSON.parse(JSON.stringify(created)));
+    void saveWhatsAppContactToFirestore(created).catch((e) =>
+      console.warn('Background sync to whatsapp_contacts failed on add:', e)
+    );
     return created;
   } catch (error) {
     console.error('Failed to add committee account to Firestore:', error);
@@ -330,6 +337,7 @@ export async function updateCommitteeAccountInFirestore(
   const docRef = doc(db, ACCOUNTS_COLLECTION, updatedAcc.id);
   try {
     await resilientSetDoc(docRef, JSON.parse(JSON.stringify(updatedAcc)), { merge: true });
+    await saveWhatsAppContactToFirestore(updatedAcc);
   } catch (error) {
     console.error('Failed to update committee account in Firestore:', error);
     try {
@@ -343,6 +351,9 @@ export async function deleteCommitteeAccountFromFirestore(id: string): Promise<v
   const docRef = doc(db, ACCOUNTS_COLLECTION, id);
   try {
     await resilientDeleteDoc(docRef);
+    void deleteWhatsAppContactFromFirestore(id).catch((e) =>
+      console.warn('Background delete from whatsapp_contacts failed:', e)
+    );
   } catch (error) {
     console.error('Failed to delete committee account from Firestore:', error);
     try {

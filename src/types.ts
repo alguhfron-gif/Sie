@@ -206,6 +206,20 @@ export interface CommitteeAccount {
   createdAt?: string;
 }
 
+export interface WhatsAppContact {
+  id: string;
+  accountId: string;
+  idPersonalia?: string;
+  username?: string;
+  name: string;
+  role: string;
+  category: 'admin' | 'petugas';
+  accountType?: AccountRoleType;
+  phone: string;
+  whatsappNormalized: string;
+  updatedAt: string;
+}
+
 export interface OfficialDocument {
   id: string;
   docNumber: string;

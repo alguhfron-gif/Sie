@@ -22,9 +22,11 @@ import {
   Share2,
   X,
   Edit,
+  Film,
 } from 'lucide-react';
 import { CommitteeAccount, Nomination, AwardCategory, UserSession } from '../types';
 import { ContentHeader } from './ContentHeader';
+import { NominationGuideModal } from './NominationGuideModal';
 import { getRoleOptionById } from '../utils/accountRoles';
 import { buildWhatsAppUrl, normalizeWhatsAppNumber } from '../utils/whatsapp';
 
@@ -57,6 +59,7 @@ export const AuditReportView: React.FC<AuditReportViewProps> = ({
   const [waPromptInput, setWaPromptInput] = useState('');
   const [isSavingWa, setIsSavingWa] = useState(false);
   const [waSaveFeedback, setWaSaveFeedback] = useState<string | null>(null);
+  const [isGuideModalOpen, setIsGuideModalOpen] = useState(false);
 
   // Audit data mapping for each account (placed above early return to satisfy Rules of Hooks)
   const auditList = useMemo(() => {
@@ -364,6 +367,16 @@ export const AuditReportView: React.FC<AuditReportViewProps> = ({
 
         {/* Action Buttons */}
         <div className="flex flex-wrap items-center gap-2.5 relative z-10 shrink-0">
+          <button
+            type="button"
+            onClick={() => setIsGuideModalOpen(true)}
+            className="flex items-center space-x-2 bg-[#faf8f4] hover:bg-[#f2eee3] text-[#675c37] border border-[#c3b68b]/70 font-bold px-4 py-2.5 rounded-2xl shadow-2xs transition text-xs cursor-pointer whitespace-nowrap shrink-0"
+            title="Lihat, Unduh, dan Bagikan Video & Gambar Petunjuk Pengisian untuk Petugas"
+          >
+            <Film className="w-4 h-4 text-[#8a7c4c]" />
+            <span>Video &amp; Gambar Panduan Petugas</span>
+          </button>
+
           <button
             onClick={handleExportAuditExcel}
             disabled={isExporting}
@@ -932,6 +945,12 @@ export const AuditReportView: React.FC<AuditReportViewProps> = ({
           </div>
         </div>
       )}
+
+      <NominationGuideModal
+        isOpen={isGuideModalOpen}
+        onClose={() => setIsGuideModalOpen(false)}
+        initialMode="video"
+      />
     </div>
   );
 };

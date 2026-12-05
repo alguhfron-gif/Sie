@@ -114,6 +114,24 @@
         "keywords": { "type": "array", "items": { "type": "string" } }
       },
       "required": ["posCode", "programName", "allocatedBudget", "category"]
+    },
+    "WhatsAppContact": {
+      "title": "WhatsApp Contact",
+      "description": "Dedicated container storing WhatsApp numbers for committee and officer accounts",
+      "type": "object",
+      "properties": {
+        "accountId": { "type": "string" },
+        "idPersonalia": { "type": "string" },
+        "username": { "type": "string" },
+        "name": { "type": "string" },
+        "role": { "type": "string" },
+        "category": { "type": "string", "enum": ["admin", "petugas"] },
+        "accountType": { "type": "string" },
+        "phone": { "type": "string" },
+        "whatsappNormalized": { "type": "string" },
+        "updatedAt": { "type": "string" }
+      },
+      "required": ["accountId", "name", "phone"]
     }
   },
   "firestore": {
@@ -159,6 +177,10 @@
     },
     "/settings/{settingId}": {
       "description": "Collection storing app settings such as Google Apps Script webhook URL"
+    },
+    "/whatsapp_contacts/{contactId}": {
+      "schema": { "$ref": "#/entities/WhatsAppContact" },
+      "description": "Dedicated Firestore container storing officer and committee WhatsApp numbers"
     }
   }
 }

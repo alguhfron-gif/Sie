@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { ActiveTab, AwardCategory, Nomination, Transaction, RapbItem, CommitteeTask, InventoryItem, RundownItem, TaskStatus, UserSession, CommitteeAccount, OfficialDocument, RegulationRule } from './types';
+import { ActiveTab, AwardCategory, Nomination, Transaction, RapbItem, CommitteeTask, InventoryItem, RundownItem, TaskStatus, UserSession, CommitteeAccount, OfficialDocument, RegulationRule, WhatsAppContact } from './types';
 import {
   INITIAL_CATEGORIES,
   INITIAL_NOMINATIONS,
@@ -43,6 +43,10 @@ import {
   updateCommitteeAccountInFirestore,
   deleteCommitteeAccountFromFirestore,
 } from './services/committeeService';
+import {
+  subscribeWhatsAppContacts,
+  bulkSyncWhatsAppContactsToFirestore,
+} from './services/whatsappContactsService';
 import {
   subscribeOfficialDocuments,
   subscribeRegulations,
@@ -422,6 +426,15 @@ export default function App() {
     }
   });
 
+  const [whatsappContacts, setWhatsappContacts] = useState<WhatsAppContact[]>(() => {
+    try {
+      const saved = localStorage.getItem('sie_whatsapp_contacts');
+      return saved ? JSON.parse(saved) : [];
+    } catch (e) {
+      return [];
+    }
+  });
+
   const [documents, setDocuments] = useState<OfficialDocument[]>(() => {
     try {
       const saved = localStorage.getItem('sie_documents');
@@ -622,6 +635,23 @@ export default function App() {
     );
     return () => unsubscribe();
   }, []);
+
+  // Subscribe to Cloud Firestore Dedicated WhatsApp Contacts Container (whatsapp_contacts)
+  useEffect(() => {
+    if (!isAuthenticated) return;
+    const unsubscribe = subscribeWhatsAppContacts(
+      (contacts) => {
+        setWhatsappContacts(contacts);
+        try {
+          localStorage.setItem('sie_whatsapp_contacts', JSON.stringify(contacts));
+        } catch {}
+      },
+      (error) => {
+        console.warn('Realtime Firestore whatsapp_contacts notice:', error);
+      }
+    );
+    return () => unsubscribe();
+  }, [isAuthenticated]);
 
   // Subscribe to Cloud Firestore Official Documents Real-time Updates with Auto-Sanitization
   useEffect(() => {
@@ -914,7 +944,10 @@ export default function App() {
     });
 
     try {
-      await addCommitteeAccountToFirestore(newAcc);
+      const savedDoc = await addCommitteeAccountToFirestore(newAcc);
+      setAccounts((prev) =>
+        prev.map((a) => (a.id === tempId ? { ...savedDoc } : a))
+      );
     } catch (err) {
       console.error('Firestore sync failed on add account:', err);
     }
@@ -957,6 +990,16 @@ export default function App() {
     }
   };
 
+  const handleBulkSaveWhatsAppContacts = async (updatedAccountsList: CommitteeAccount[]) => {
+    setAccounts((prev) =>
+      prev.map((acc) => {
+        const updated = updatedAccountsList.find((u) => u.id === acc.id);
+        return updated ? { ...acc, phone: updated.phone } : acc;
+      })
+    );
+    await bulkSyncWhatsAppContactsToFirestore(updatedAccountsList);
+  };
+
   const handleDeleteAccount = async (id: string) => {
     setAccounts((prev) => prev.filter((a) => a.id !== id));
 
@@ -966,6 +1009,25 @@ export default function App() {
       console.error('Firestore sync failed on delete account:', err);
     }
   };
+
+  // Gabungkan nomor WA dari wadah Firestore whatsapp_contacts jika belum ada di state akun
+  const mergedAccounts = React.useMemo(() => {
+    if (!whatsappContacts || whatsappContacts.length === 0) return accounts;
+    return accounts.map((acc) => {
+      const matched =
+        whatsappContacts.find((c) => c.accountId === acc.id || c.id === acc.id) ||
+        whatsappContacts.find(
+          (c) =>
+            (c.idPersonalia && acc.idPersonalia && c.idPersonalia.toUpperCase() === acc.idPersonalia.toUpperCase()) ||
+            (c.username && acc.username && c.username.toLowerCase() === acc.username.toLowerCase()) ||
+            c.name.toUpperCase().trim() === acc.name.toUpperCase().trim()
+        );
+      if (matched && matched.phone && (!acc.phone || !acc.phone.trim())) {
+        return { ...acc, phone: matched.phone };
+      }
+      return acc;
+    });
+  }, [accounts, whatsappContacts]);
 
   const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(false);
   const [isMobileSidebarOpen, setIsMobileSidebarOpen] = useState(false);
@@ -1001,7 +1063,7 @@ export default function App() {
     return (
       <>
         <CompassCursor />
-        <LoginView onLoginSuccess={handleLoginSuccess} accounts={accounts} />
+        <LoginView onLoginSuccess={handleLoginSuccess} accounts={mergedAccounts} />
       </>
     );
   }
@@ -1158,7 +1220,7 @@ export default function App() {
             {activeTab === 'laporan' && (
               <ViewErrorBoundary viewName="Laporan Pengisian">
                 <AuditReportView
-                  accounts={accounts}
+                  accounts={mergedAccounts}
                   nominations={nominations}
                   categories={categories}
                   currentUser={currentUser}
@@ -1171,7 +1233,9 @@ export default function App() {
             {activeTab === 'akun' && (
               <ViewErrorBoundary viewName="Manajemen Akun">
                 <AccountsView
-                  accounts={accounts}
+                  accounts={mergedAccounts}
+                  whatsappContacts={whatsappContacts}
+                  onBulkSaveWhatsAppContacts={handleBulkSaveWhatsAppContacts}
                   onAddAccount={handleAddAccount}
                   onAddBatchAccounts={handleAddBatchAccounts}
                   onDeleteAccount={handleDeleteAccount}

@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { Award, Plus, Search, Filter, CheckCircle2, Edit2, Trash2, Trophy, Star, UserCheck, ShieldCheck, LayoutGrid, List, Phone, Briefcase, IdCard, Sparkles, FileSpreadsheet, Download, Loader2, Scale, FileText, FileCheck, Building2, GraduationCap, HeartHandshake, BookOpen, Info, Check, ChevronDown, ChevronUp, Lock, X, CheckSquare, Users, ClipboardCheck, Eye, AlertCircle } from 'lucide-react';
+import { Award, Plus, Search, Filter, CheckCircle2, Edit2, Trash2, Trophy, Star, UserCheck, ShieldCheck, LayoutGrid, List, Phone, Briefcase, IdCard, Sparkles, FileSpreadsheet, Download, Loader2, Scale, FileText, FileCheck, Building2, GraduationCap, HeartHandshake, BookOpen, Info, Check, ChevronDown, ChevronUp, Lock, X, CheckSquare, Users, ClipboardCheck, Eye, AlertCircle, Film, Image as ImageIcon } from 'lucide-react';
 import confetti from 'canvas-confetti';
 import ExcelJS from 'exceljs';
 import { AwardCategory, Nomination, NominationStatus, UserSession, GuruIdentityItem, SantriMuridIdentityItem } from '../types';
@@ -8,6 +8,7 @@ import { ContentHeader } from './ContentHeader';
 import { CollapsibleSection } from './CollapsibleSection';
 import { getAllowedCategoryIdsForUser, getRoleOptionById } from '../utils/accountRoles';
 import { useModalBackHandler } from '../utils/useModalBackHandler';
+import { NominationGuideModal } from './NominationGuideModal';
 
 export interface AssessmentRubric {
   number: number;
@@ -469,6 +470,8 @@ export const NominationsView: React.FC<NominationsViewProps> = ({
   const [viewMode, setViewMode] = useState<'grid' | 'table'>('grid');
   const [isModalOpen, setIsModalOpen] = useState(isAddModalOpenOpenDirectly);
   const [editingNomination, setEditingNomination] = useState<Nomination | null>(null);
+  const [isGuideModalOpen, setIsGuideModalOpen] = useState(false);
+  const [guideInitialMode, setGuideInitialMode] = useState<'video' | 'poster'>('video');
 
   // Mobile Back-Gesture & Hardware Back Button handler
   useModalBackHandler(isModalOpen, () => {
@@ -2276,6 +2279,19 @@ export const NominationsView: React.FC<NominationsViewProps> = ({
           <div className="flex flex-wrap items-center gap-2 shrink-0">
             <button
               type="button"
+              onClick={() => {
+                setGuideInitialMode('video');
+                setIsGuideModalOpen(true);
+              }}
+              className="flex items-center justify-center space-x-1.5 bg-[#faf8f4] hover:bg-[#f2eee3] text-[#675c37] border border-[#c3b68b]/70 font-bold px-3.5 py-2 rounded-xl shadow-2xs transition text-xs cursor-pointer whitespace-nowrap shrink-0"
+              title="Buka Video Tutorial & Gambar Poster Petunjuk Pengisian untuk Petugas"
+            >
+              <Film className="w-4 h-4 text-[#8a7c4c]" />
+              <span>Panduan Petugas (Video &amp; Gambar)</span>
+            </button>
+
+            <button
+              type="button"
               onClick={handleExportExcel}
               disabled={isExporting}
               className="flex items-center justify-center space-x-1.5 bg-white hover:bg-[#f7f6f2] text-[#24211c] border border-[rgba(36,33,28,0.15)] font-bold px-3.5 py-2 rounded-xl shadow-2xs transition text-xs cursor-pointer disabled:opacity-50"
@@ -2296,6 +2312,50 @@ export const NominationsView: React.FC<NominationsViewProps> = ({
             >
               <Plus className="w-4 h-4" />
               <span>Tambah Peserta Baru</span>
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* Bar Panduan Video & Poster Khusus Petugas Pengusul */}
+      {isPetugas && (
+        <div className="bg-white border border-[rgba(36,33,28,0.12)] rounded-2xl p-4 sm:p-5 shadow-2xs flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div className="flex items-start sm:items-center space-x-3">
+            <div className="w-10 h-10 rounded-xl bg-[#f2eee3] border border-[#c3b68b]/50 text-[#8a7c4c] flex items-center justify-center shrink-0">
+              <BookOpen className="w-5 h-5" />
+            </div>
+            <div>
+              <h2 className="text-sm font-extrabold text-[#24211c]">
+                Petunjuk Pengisian Nominasi untuk Petugas
+              </h2>
+              <p className="text-xs text-[#7c7b77] mt-0.5">
+                Tonton video animasi singkat atau lihat gambar poster 6 langkah pengisian sebelum mengirim usulan final.
+              </p>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={() => {
+                setGuideInitialMode('video');
+                setIsGuideModalOpen(true);
+              }}
+              className="flex items-center space-x-1.5 px-3.5 py-2 bg-[#8a7c4c] hover:bg-[#675c37] text-white rounded-xl text-xs font-bold transition cursor-pointer whitespace-nowrap shrink-0"
+            >
+              <Film className="w-4 h-4" />
+              <span>Putar Video Petunjuk</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setGuideInitialMode('poster');
+                setIsGuideModalOpen(true);
+              }}
+              className="flex items-center space-x-1.5 px-3.5 py-2 bg-[#faf8f4] hover:bg-[#f2eee3] text-[#24211c] border border-[#c3b68b]/70 rounded-xl text-xs font-bold transition cursor-pointer whitespace-nowrap shrink-0"
+            >
+              <ImageIcon className="w-4 h-4 text-[#8a7c4c]" />
+              <span>Lihat Gambar Poster</span>
             </button>
           </div>
         </div>
@@ -2504,8 +2564,20 @@ export const NominationsView: React.FC<NominationsViewProps> = ({
                         <>
                           <button
                             type="button"
+                            onClick={() => {
+                              setGuideInitialMode('video');
+                              setIsGuideModalOpen(true);
+                            }}
+                            className="flex items-center space-x-1.5 bg-[#ede9df] hover:bg-[#e4dfd2] text-[#24211c] border border-[#c3b68b]/60 px-3 py-2 rounded-xl text-xs font-bold transition cursor-pointer whitespace-nowrap shrink-0"
+                            title="Lihat Video & Gambar Cara Pengisian"
+                          >
+                            <Film className="w-3.5 h-3.5 text-[#8a7c4c]" />
+                            <span>Petunjuk</span>
+                          </button>
+                          <button
+                            type="button"
                             onClick={() => handleOpenAdd(activeCatId)}
-                            className="flex items-center space-x-1.5 bg-[#8a7c4c] hover:bg-[#675c37] text-white px-4 py-2 rounded-xl text-xs font-bold transition cursor-pointer shadow-xs active:scale-95"
+                            className="flex items-center space-x-1.5 bg-[#8a7c4c] hover:bg-[#675c37] text-white px-4 py-2 rounded-xl text-xs font-bold transition cursor-pointer shadow-xs active:scale-95 whitespace-nowrap shrink-0"
                             title="Isi Formulir Usulan Calon Penerima Anugerah"
                           >
                             <Plus className="w-3.5 h-3.5" />
@@ -5972,6 +6044,12 @@ export const NominationsView: React.FC<NominationsViewProps> = ({
           </div>
         </div>
       )}
+      {/* Modal Video & Gambar Petunjuk Pengisian Nominasi untuk Petugas */}
+      <NominationGuideModal
+        isOpen={isGuideModalOpen}
+        onClose={() => setIsGuideModalOpen(false)}
+        initialMode={guideInitialMode}
+      />
     </div>
   );
 };

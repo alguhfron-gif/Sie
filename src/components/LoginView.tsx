@@ -9,11 +9,14 @@ import {
   Eye,
   EyeOff,
   ShieldAlert,
+  Film,
+  Image as ImageIcon,
 } from 'lucide-react';
 import { UserSession, CommitteeAccount } from '../types';
 import { INITIAL_ACCOUNTS } from '../data/initialData';
 import { MiladLogo } from './MiladLogo';
 import { getRoleOptionById } from '../utils/accountRoles';
+import { NominationGuideModal } from './NominationGuideModal';
 
 interface LoginViewProps {
   onLoginSuccess: (user: UserSession) => void;
@@ -27,6 +30,8 @@ export const LoginView: React.FC<LoginViewProps> = ({ onLoginSuccess, accounts }
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [isGuideOpen, setIsGuideOpen] = useState(false);
+  const [guideMode, setGuideMode] = useState<'video' | 'poster'>('video');
 
   const handleLoginSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -197,7 +202,7 @@ export const LoginView: React.FC<LoginViewProps> = ({ onLoginSuccess, accounts }
             </form>
 
             {/* Protected Security Notice (Tanpa Tombol Cepat / Demo) */}
-            <div className="pt-3 border-t border-[#f2eee3]">
+            <div className="pt-3 border-t border-[#f2eee3] space-y-3">
               <div className="bg-[#faf8f4] border border-[#e8e4da] rounded-2xl p-3.5 flex items-start space-x-2.5 text-xs">
                 <ShieldAlert className="w-4 h-4 text-[#8a7c4c] shrink-0 mt-0.5" />
                 <div className="space-y-0.5">
@@ -207,6 +212,32 @@ export const LoginView: React.FC<LoginViewProps> = ({ onLoginSuccess, accounts }
                     <strong>Kelola Akun</strong> yang berhak masuk ke sistem.
                   </p>
                 </div>
+              </div>
+
+              {/* Akses Video & Gambar Petunjuk Pengisian Khusus Petugas */}
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setGuideMode('video');
+                    setIsGuideOpen(true);
+                  }}
+                  className="py-2 px-3 bg-[#faf8f4] hover:bg-[#f2eee3] border border-[#dcd7cb] text-[#675c37] rounded-xl text-[11px] font-bold flex items-center justify-center space-x-1.5 transition cursor-pointer"
+                >
+                  <Film className="w-3.5 h-3.5 text-[#8a7c4c]" />
+                  <span>Video Petunjuk</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setGuideMode('poster');
+                    setIsGuideOpen(true);
+                  }}
+                  className="py-2 px-3 bg-[#faf8f4] hover:bg-[#f2eee3] border border-[#dcd7cb] text-[#675c37] rounded-xl text-[11px] font-bold flex items-center justify-center space-x-1.5 transition cursor-pointer"
+                >
+                  <ImageIcon className="w-3.5 h-3.5 text-[#8a7c4c]" />
+                  <span>Gambar Petunjuk</span>
+                </button>
               </div>
             </div>
           </div>
@@ -228,6 +259,11 @@ export const LoginView: React.FC<LoginViewProps> = ({ onLoginSuccess, accounts }
         <span className="bg-[#e5e2da]"></span>
         <span className="bg-[#8a7c4c]"></span>
       </div>
+      <NominationGuideModal
+        isOpen={isGuideOpen}
+        onClose={() => setIsGuideOpen(false)}
+        initialMode={guideMode}
+      />
     </div>
   );
 };
