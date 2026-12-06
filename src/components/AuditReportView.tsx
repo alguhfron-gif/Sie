@@ -23,12 +23,15 @@ import {
   X,
   Edit,
   Film,
+  Lock,
+  Unlock,
 } from 'lucide-react';
 import { CommitteeAccount, Nomination, AwardCategory, UserSession } from '../types';
 import { ContentHeader } from './ContentHeader';
 import { NominationGuideModal } from './NominationGuideModal';
 import { getRoleOptionById } from '../utils/accountRoles';
 import { buildWhatsAppUrl, normalizeWhatsAppNumber } from '../utils/whatsapp';
+import { isAdminAccount, isAccountLoginBlocked } from '../utils/accountLock';
 
 interface AuditReportViewProps {
   accounts: CommitteeAccount[];
@@ -37,6 +40,7 @@ interface AuditReportViewProps {
   currentUser: UserSession | null;
   setActiveTab: (tab: any) => void;
   onUpdateAccount?: (acc: CommitteeAccount) => Promise<void>;
+  onToggleLoginLock?: (acc: CommitteeAccount, lock: boolean) => Promise<void>;
 }
 
 export const AuditReportView: React.FC<AuditReportViewProps> = ({
@@ -46,6 +50,7 @@ export const AuditReportView: React.FC<AuditReportViewProps> = ({
   currentUser,
   setActiveTab,
   onUpdateAccount,
+  onToggleLoginLock,
 }) => {
   const isAdmin = currentUser?.category === 'admin' || (currentUser?.role && currentUser.role.toUpperCase().includes('ADMIN'));
 
@@ -59,6 +64,7 @@ export const AuditReportView: React.FC<AuditReportViewProps> = ({
   const [waPromptInput, setWaPromptInput] = useState('');
   const [isSavingWa, setIsSavingWa] = useState(false);
   const [waSaveFeedback, setWaSaveFeedback] = useState<string | null>(null);
+  const [togglingLockId, setTogglingLockId] = useState<string | null>(null);
   const [isGuideModalOpen, setIsGuideModalOpen] = useState(false);
 
   // Audit data mapping for each account (placed above early return to satisfy Rules of Hooks)
@@ -327,6 +333,24 @@ export const AuditReportView: React.FC<AuditReportViewProps> = ({
       console.error('Failed saving WA number:', err);
     } finally {
       setIsSavingWa(false);
+    }
+  };
+
+  const handleToggleAccountLock = async (acc: CommitteeAccount, lock: boolean) => {
+    if (!onToggleLoginLock || isAdminAccount(acc)) return;
+    setTogglingLockId(acc.id);
+    try {
+      await onToggleLoginLock(acc, lock);
+      setWaSaveFeedback(
+        lock
+          ? `Izin login akun ${acc.name} telah dikunci kembali.`
+          : `Izin login akun ${acc.name} berhasil dibuka kembali! Petugas dapat masuk untuk mengubah data.`
+      );
+      setTimeout(() => setWaSaveFeedback(null), 4500);
+    } catch (err) {
+      console.error('Failed toggling login lock:', err);
+    } finally {
+      setTogglingLockId(null);
     }
   };
 
@@ -646,6 +670,8 @@ export const AuditReportView: React.FC<AuditReportViewProps> = ({
             <tbody className="divide-y divide-slate-100">
               {filteredAuditList.map((item, idx) => {
                 const acc = item.account;
+                const isAdminAcc = isAdminAccount(acc);
+                const isLoginLocked = isAccountLoginBlocked(acc, nominations);
                 const normalizedWa = normalizeWhatsAppNumber(acc.phone);
                 const accountJabatan = acc.role?.trim() || item.roleOption.name;
                 const reminderMsg = buildReminderMessage(acc, item.roleOption.name);
@@ -731,19 +757,34 @@ export const AuditReportView: React.FC<AuditReportViewProps> = ({
                       </p>
                     </td>
 
-                    {/* Status Pengisian */}
+                    {/* Status Pengisian & Izin Login */}
                     <td className="py-3.5 px-4 text-center whitespace-nowrap">
-                      {item.hasFilled ? (
-                        <span className="inline-flex items-center space-x-1.5 px-3 py-1 rounded-xl bg-emerald-100 text-emerald-800 font-black text-[11px] border border-emerald-300 shadow-2xs">
-                          <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
-                          <span>Sudah Mengisi</span>
-                        </span>
-                      ) : (
-                        <span className="inline-flex items-center space-x-1.5 px-3 py-1 rounded-xl bg-amber-100 text-amber-800 font-black text-[11px] border border-amber-300 shadow-2xs">
-                          <Clock className="w-3.5 h-3.5 text-amber-600 animate-pulse" />
-                          <span>Belum Mengisi</span>
-                        </span>
-                      )}
+                      <div className="flex flex-col items-center gap-1">
+                        {item.hasFilled ? (
+                          <span className="inline-flex items-center space-x-1.5 px-3 py-1 rounded-xl bg-emerald-100 text-emerald-800 font-black text-[11px] border border-emerald-300 shadow-2xs">
+                            <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
+                            <span>Sudah Mengisi</span>
+                          </span>
+                        ) : (
+                          <span className="inline-flex items-center space-x-1.5 px-3 py-1 rounded-xl bg-amber-100 text-amber-800 font-black text-[11px] border border-amber-300 shadow-2xs">
+                            <Clock className="w-3.5 h-3.5 text-amber-600 animate-pulse" />
+                            <span>Belum Mengisi</span>
+                          </span>
+                        )}
+                        {!isAdminAcc && (
+                          isLoginLocked ? (
+                            <span className="inline-flex items-center space-x-1 text-[10px] font-extrabold text-amber-800 bg-amber-50 border border-amber-300 px-2 py-0.5 rounded-full">
+                              <Lock className="w-2.5 h-2.5" />
+                              <span>Login Terkunci</span>
+                            </span>
+                          ) : acc.hasSubmittedNomination && acc.loginLocked === false ? (
+                            <span className="inline-flex items-center space-x-1 text-[10px] font-extrabold text-sky-800 bg-sky-50 border border-sky-300 px-2 py-0.5 rounded-full">
+                              <Unlock className="w-2.5 h-2.5" />
+                              <span>Izin Dibuka Admin</span>
+                            </span>
+                          ) : null
+                        )}
+                      </div>
                     </td>
 
                     {/* Jumlah Usulan */}
@@ -793,43 +834,69 @@ export const AuditReportView: React.FC<AuditReportViewProps> = ({
 
                     {/* Aksi */}
                     <td className="py-3.5 px-4 text-right whitespace-nowrap">
-                      {!item.hasFilled ? (
-                        normalizedWa ? (
-                          <a
-                            href={directWaUrl}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="inline-flex items-center space-x-1.5 px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-[11px] font-bold transition cursor-pointer shadow-2xs"
-                            title={`Langsung kirim pengingat WA ke ${acc.phone} (${normalizedWa})`}
+                      <div className="inline-flex items-center justify-end gap-1.5">
+                        {!isAdminAcc && onToggleLoginLock && isLoginLocked && (
+                          <button
+                            type="button"
+                            onClick={() => handleToggleAccountLock(acc, false)}
+                            disabled={togglingLockId === acc.id}
+                            className="inline-flex items-center space-x-1 px-2.5 py-1.5 bg-amber-600 hover:bg-amber-700 text-white rounded-xl text-[11px] font-extrabold transition cursor-pointer shadow-2xs disabled:opacity-50"
+                            title="Buka izin login kembali untuk akun ini"
                           >
-                            <Send className="w-3 h-3" />
-                            <span>Ingatkan WA</span>
-                          </a>
+                            <Unlock className="w-3 h-3" />
+                            <span>{togglingLockId === acc.id ? 'Membuka...' : 'Buka Izin Login'}</span>
+                          </button>
+                        )}
+                        {!isAdminAcc && onToggleLoginLock && !isLoginLocked && acc.hasSubmittedNomination && (
+                          <button
+                            type="button"
+                            onClick={() => handleToggleAccountLock(acc, true)}
+                            disabled={togglingLockId === acc.id}
+                            className="inline-flex items-center space-x-1 px-2 py-1.5 bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 rounded-xl text-[11px] font-bold transition cursor-pointer disabled:opacity-50"
+                            title="Kunci kembali izin login akun ini"
+                          >
+                            <Lock className="w-3 h-3" />
+                            <span>Kunci</span>
+                          </button>
+                        )}
+                        {!item.hasFilled ? (
+                          normalizedWa ? (
+                            <a
+                              href={directWaUrl}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="inline-flex items-center space-x-1.5 px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-[11px] font-bold transition cursor-pointer shadow-2xs"
+                              title={`Langsung kirim pengingat WA ke ${acc.phone} (${normalizedWa})`}
+                            >
+                              <Send className="w-3 h-3" />
+                              <span>Ingatkan WA</span>
+                            </a>
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setWaPromptTarget({ account: acc, roleName: accountJabatan });
+                                setWaPromptInput(acc.phone || '');
+                              }}
+                              className="inline-flex items-center space-x-1.5 px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-[11px] font-bold transition cursor-pointer shadow-2xs"
+                              title="Isi Nomor WA terlebih dahulu atau kirim via WhatsApp"
+                            >
+                              <Send className="w-3 h-3" />
+                              <span>Ingatkan WA</span>
+                            </button>
+                          )
                         ) : (
                           <button
                             type="button"
-                            onClick={() => {
-                              setWaPromptTarget({ account: acc, roleName: accountJabatan });
-                              setWaPromptInput(acc.phone || '');
-                            }}
-                            className="inline-flex items-center space-x-1.5 px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-[11px] font-bold transition cursor-pointer shadow-2xs"
-                            title="Isi Nomor WA terlebih dahulu atau kirim via WhatsApp"
+                            onClick={() => setActiveTab('nominasi')}
+                            className="inline-flex items-center space-x-1 px-2.5 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl text-[11px] font-bold transition cursor-pointer"
+                            title="Buka data usulan di tab Nominasi"
                           >
-                            <Send className="w-3 h-3" />
-                            <span>Ingatkan WA</span>
+                            <span>Lihat Usulan</span>
+                            <ArrowRight className="w-3 h-3" />
                           </button>
-                        )
-                      ) : (
-                        <button
-                          type="button"
-                          onClick={() => setActiveTab('nominasi')}
-                          className="inline-flex items-center space-x-1 px-2.5 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl text-[11px] font-bold transition cursor-pointer"
-                          title="Buka data usulan di tab Nominasi"
-                        >
-                          <span>Lihat Usulan</span>
-                          <ArrowRight className="w-3 h-3" />
-                        </button>
-                      )}
+                        )}
+                      </div>
                     </td>
                   </tr>
                 );

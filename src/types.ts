@@ -204,6 +204,11 @@ export interface CommitteeAccount {
   badge: string;
   avatarBg?: string;
   createdAt?: string;
+  loginLocked?: boolean;
+  hasSubmittedNomination?: boolean;
+  loginLockedAt?: string;
+  loginUnlockedAt?: string;
+  loginUnlockedBy?: string;
 }
 
 export interface WhatsAppContact {

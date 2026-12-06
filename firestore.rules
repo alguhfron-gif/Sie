@@ -30,7 +30,20 @@ service cloud.firestore {
     }
 
     match /committee_accounts/{accountId} {
-      allow read, write: if true;
+      allow read: if true;
+      allow create, update: if request.resource.data.name is string
+        && request.resource.data.name.size() > 0
+        && request.resource.data.name.size() <= 200
+        && request.resource.data.role is string
+        && request.resource.data.role.size() > 0
+        && request.resource.data.role.size() <= 200
+        && request.resource.data.category in ['admin', 'petugas']
+        && (!('loginLocked' in request.resource.data) || request.resource.data.loginLocked is bool)
+        && (!('hasSubmittedNomination' in request.resource.data) || request.resource.data.hasSubmittedNomination is bool)
+        && (!('loginLockedAt' in request.resource.data) || (request.resource.data.loginLockedAt is string && request.resource.data.loginLockedAt.size() <= 64))
+        && (!('loginUnlockedAt' in request.resource.data) || (request.resource.data.loginUnlockedAt is string && request.resource.data.loginUnlockedAt.size() <= 64))
+        && (!('loginUnlockedBy' in request.resource.data) || (request.resource.data.loginUnlockedBy is string && request.resource.data.loginUnlockedBy.size() <= 200));
+      allow delete: if true;
     }
 
     match /certificates/{certificateId} {

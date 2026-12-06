@@ -8,11 +8,12 @@ import {
   isFirestoreWatchHealthy,
   resilientSetDoc,
   resilientDeleteDoc,
+  fetchSnapshotViaRest,
   logFirestoreError,
   handleFirestoreError,
   OperationType,
 } from '../firebase';
-import { CommitteeTask, InventoryItem, RundownItem, CommitteeAccount } from '../types';
+import { CommitteeTask, InventoryItem, RundownItem, CommitteeAccount, Nomination } from '../types';
 import { INITIAL_TASKS, INITIAL_INVENTORY, INITIAL_RUNDOWN, INITIAL_ACCOUNTS } from '../data/initialData';
 import {
   saveWhatsAppContactToFirestore,
@@ -360,5 +361,85 @@ export async function deleteCommitteeAccountFromFirestore(id: string): Promise<v
       handleFirestoreError(error, OperationType.DELETE, `${ACCOUNTS_COLLECTION}/${id}`);
     } catch {}
     throw error;
+  }
+}
+
+export async function lockCommitteeAccountLoginInFirestore(
+  account: CommitteeAccount
+): Promise<CommitteeAccount> {
+  const updated: CommitteeAccount = {
+    ...account,
+    loginLocked: true,
+    hasSubmittedNomination: true,
+    loginLockedAt: new Date().toISOString(),
+  };
+
+  const docRef = doc(db, ACCOUNTS_COLLECTION, account.id);
+  try {
+    await resilientSetDoc(docRef, JSON.parse(JSON.stringify(updated)), { merge: true });
+    return updated;
+  } catch (error) {
+    console.error('Failed to lock committee account login in Firestore:', error);
+    try {
+      handleFirestoreError(error, OperationType.UPDATE, `${ACCOUNTS_COLLECTION}/${account.id}`);
+    } catch {}
+    throw error;
+  }
+}
+
+export async function unlockCommitteeAccountLoginInFirestore(
+  account: CommitteeAccount,
+  unlockedBy: string
+): Promise<CommitteeAccount> {
+  const updated: CommitteeAccount = {
+    ...account,
+    loginLocked: false,
+    loginUnlockedAt: new Date().toISOString(),
+    loginUnlockedBy: unlockedBy.trim().slice(0, 200) || 'Admin',
+  };
+
+  const docRef = doc(db, ACCOUNTS_COLLECTION, account.id);
+  try {
+    await resilientSetDoc(docRef, JSON.parse(JSON.stringify(updated)), { merge: true });
+    return updated;
+  } catch (error) {
+    console.error('Failed to unlock committee account login in Firestore:', error);
+    try {
+      handleFirestoreError(error, OperationType.UPDATE, `${ACCOUNTS_COLLECTION}/${account.id}`);
+    } catch {}
+    throw error;
+  }
+}
+
+export async function fetchLatestCommitteeAccountById(
+  accountId: string
+): Promise<CommitteeAccount | null> {
+  if (!accountId) return null;
+  try {
+    const snap = await fetchSnapshotViaRest(doc(db, ACCOUNTS_COLLECTION, accountId));
+    if (snap && snap.exists && snap.exists()) {
+      return {
+        ...(snap.data() as Omit<CommitteeAccount, 'id'>),
+        id: snap.id || accountId,
+      };
+    }
+    return null;
+  } catch (err) {
+    console.warn('Could not fetch fresh account status from Firestore:', err);
+    return null;
+  }
+}
+
+export async function fetchNominationsOnceForLockCheck(): Promise<Nomination[]> {
+  try {
+    const snap = await fetchSnapshotViaRest(collection(db, 'nominations'));
+    if (!snap || !Array.isArray(snap.docs)) return [];
+    return snap.docs.map((d: any) => ({
+      ...(d.data() as Omit<Nomination, 'id'>),
+      id: d.id,
+    }));
+  } catch (err) {
+    console.warn('Could not fetch nominations for legacy lock verification:', err);
+    return [];
   }
 }

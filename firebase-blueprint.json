@@ -86,15 +86,24 @@
       "description": "Committee member account data",
       "type": "object",
       "properties": {
-        "name": { "type": "string" },
-        "role": { "type": "string" },
-        "phone": { "type": "string" },
-        "username": { "type": "string" },
-        "password": { "type": "string" },
+        "idPersonalia": { "type": "string" },
+        "name": { "type": "string", "maxLength": 200 },
+        "role": { "type": "string", "maxLength": 200 },
+        "phone": { "type": "string", "maxLength": 40 },
+        "username": { "type": "string", "maxLength": 120 },
+        "defaultPin": { "type": "string", "maxLength": 64 },
+        "password": { "type": "string", "maxLength": 64 },
         "category": { "type": "string", "enum": ["admin", "petugas"] },
-        "createdAt": { "type": "string" }
+        "accountType": { "type": "string" },
+        "badge": { "type": "string" },
+        "createdAt": { "type": "string" },
+        "loginLocked": { "type": "boolean" },
+        "hasSubmittedNomination": { "type": "boolean" },
+        "loginLockedAt": { "type": "string", "maxLength": 64 },
+        "loginUnlockedAt": { "type": "string", "maxLength": 64 },
+        "loginUnlockedBy": { "type": "string", "maxLength": 200 }
       },
-      "required": ["name", "role", "username", "password", "category"]
+      "required": ["name", "role", "category"]
     },
     "RapbItem": {
       "title": "RAPB Item",

@@ -42,6 +42,8 @@ import {
   addCommitteeAccountToFirestore,
   updateCommitteeAccountInFirestore,
   deleteCommitteeAccountFromFirestore,
+  lockCommitteeAccountLoginInFirestore,
+  unlockCommitteeAccountLoginInFirestore,
 } from './services/committeeService';
 import {
   subscribeWhatsAppContacts,
@@ -59,6 +61,12 @@ import {
 } from './services/documentsService';
 import { subscribeToAuthChanges, logoutFirebase } from './services/authService';
 import { getRoleOptionById, getAllowedCategoryIdsForUser } from './utils/accountRoles';
+import {
+  isAdminAccount,
+  isAccountLoginBlocked,
+  findMatchingCommitteeAccount,
+  doesNominationBelongToAccount,
+} from './utils/accountLock';
 import { setUserOnline, setUserOffline } from './services/presenceService';
 import { subscribeCertificates, CertificateRecord } from './services/certificatesService';
 import { subscribeCustomLogo } from './services/logoService';
@@ -92,6 +100,9 @@ import { useModalBackHandler } from './utils/useModalBackHandler';
 export default function App() {
   // Self-Healing toast message state for non-intrusive recovery notice
   const [recoveryToast, setRecoveryToast] = useState<string | null>(null);
+  const justSubmittedSessionRef = React.useRef<boolean>(false);
+  const reconciledLockIdsRef = React.useRef<Set<string>>(new Set());
+  const [blockedLogoutAccount, setBlockedLogoutAccount] = useState<CommitteeAccount | null>(null);
 
   useEffect(() => {
     // Initialize global unhandled error interceptor
@@ -297,6 +308,8 @@ export default function App() {
   }, [currentUser]);
 
   const handleLoginSuccess = (user: UserSession) => {
+    justSubmittedSessionRef.current = false;
+    setBlockedLogoutAccount(null);
     setCurrentUser(user);
     const isLoggingInPetugas = user.category === 'petugas' || (user.role && user.role.toUpperCase().includes('PETUGAS'));
     if (isLoggingInPetugas) {
@@ -312,6 +325,7 @@ export default function App() {
 
   const handleLogout = async () => {
     const userId = currentUser?.id;
+    justSubmittedSessionRef.current = false;
     // Immediately clear current user state so application routes instantly to Login view
     setCurrentUser(null);
     try {
@@ -764,6 +778,50 @@ export default function App() {
     });
   };
 
+  const lockCurrentPetugasAccountAfterSubmit = async () => {
+    if (!currentUser || isAdminAccount(currentUser)) return;
+    justSubmittedSessionRef.current = true;
+
+    const matchedAcc =
+      findMatchingCommitteeAccount(accounts, currentUser) ||
+      ({
+        id: currentUser.id,
+        idPersonalia: currentUser.idPersonalia,
+        username: currentUser.username,
+        name: currentUser.name,
+        role: currentUser.role,
+        phone: currentUser.phone || '',
+        category: 'petugas',
+        accountType: currentUser.accountType || 'madrasah',
+        defaultPin: '12345678',
+        badge: currentUser.role,
+      } as CommitteeAccount);
+
+    const lockedAcc: CommitteeAccount = {
+      ...matchedAcc,
+      loginLocked: true,
+      hasSubmittedNomination: true,
+      loginLockedAt: new Date().toISOString(),
+    };
+
+    setAccounts((prev) => {
+      const exists = prev.some((a) => a.id === lockedAcc.id);
+      const next = exists
+        ? prev.map((a) => (a.id === lockedAcc.id ? lockedAcc : a))
+        : [...prev, lockedAcc];
+      try {
+        localStorage.setItem('sie_accounts', JSON.stringify(next));
+      } catch {}
+      return next;
+    });
+
+    try {
+      await lockCommitteeAccountLoginInFirestore(matchedAcc);
+    } catch (err) {
+      console.error('Firestore sync failed on locking petugas login:', err);
+    }
+  };
+
   // Nomination Handlers with Firestore Real-time Integration
   const handleAddNomination = async (newNom: Omit<Nomination, 'id' | 'createdAt'>) => {
     const docId = `nom-${Date.now()}`;
@@ -775,6 +833,9 @@ export default function App() {
     };
     // Optimistic update locally immediately
     setNominations((prev) => [sanitizeNomination(createdNom), ...prev.filter((p) => p.id !== docId)]);
+    if (newNom.isLocked !== false) {
+      void lockCurrentPetugasAccountAfterSubmit();
+    }
     try {
       await addNominationToFirestore(newNom, docId);
     } catch (err) {
@@ -785,6 +846,9 @@ export default function App() {
   const handleUpdateNomination = async (updatedNom: Nomination) => {
     // Optimistic update locally immediately
     setNominations((prev) => prev.map((n) => (n.id === updatedNom.id ? sanitizeNomination(updatedNom) : n)));
+    if (updatedNom.isLocked === true) {
+      void lockCurrentPetugasAccountAfterSubmit();
+    }
     try {
       await updateNominationInFirestore(updatedNom);
     } catch (err) {
@@ -1010,6 +1074,58 @@ export default function App() {
     }
   };
 
+  const handleToggleAccountLoginLock = async (acc: CommitteeAccount, lock: boolean) => {
+    if (isAdminAccount(acc)) return;
+
+    const updated: CommitteeAccount = lock
+      ? {
+          ...acc,
+          loginLocked: true,
+          hasSubmittedNomination: true,
+          loginLockedAt: new Date().toISOString(),
+        }
+      : {
+          ...acc,
+          loginLocked: false,
+          loginUnlockedAt: new Date().toISOString(),
+          loginUnlockedBy: currentUser?.name || 'Admin',
+        };
+
+    setAccounts((prev) => prev.map((a) => (a.id === acc.id ? updated : a)));
+
+    try {
+      if (lock) {
+        await lockCommitteeAccountLoginInFirestore(acc);
+      } else {
+        await unlockCommitteeAccountLoginInFirestore(acc, currentUser?.name || 'Admin');
+
+        // Buka juga kunci edit pada usulan milik akun ini agar petugas dapat mengubah data
+        const matchedNominations = nominations.filter(
+          (nom) => nom.isLocked && doesNominationBelongToAccount(nom, acc)
+        );
+        if (matchedNominations.length > 0) {
+          setNominations((prev) =>
+            prev.map((nom) =>
+              nom.isLocked && doesNominationBelongToAccount(nom, acc)
+                ? { ...nom, isLocked: false }
+                : nom
+            )
+          );
+          await Promise.all(
+            matchedNominations.map((nom) =>
+              updateNominationInFirestore({ ...nom, isLocked: false }).catch((err) =>
+                console.warn('Failed unlocking nomination for edit:', err)
+              )
+            )
+          );
+        }
+      }
+    } catch (err) {
+      console.error('Firestore sync failed on toggle login lock:', err);
+      throw err;
+    }
+  };
+
   // Gabungkan nomor WA dari wadah Firestore whatsapp_contacts jika belum ada di state akun
   const mergedAccounts = React.useMemo(() => {
     if (!whatsappContacts || whatsappContacts.length === 0) return accounts;
@@ -1058,12 +1174,58 @@ export default function App() {
     });
   }, [nominations, allowedCategoryIds, categories, currentUser]);
 
+  // Enforce one-time submission lock on active/restored petugas sessions & backfill legacy submissions
+  useEffect(() => {
+    if (!currentUser) return;
+
+    if (!isAdminAccount(currentUser)) {
+      if (justSubmittedSessionRef.current) return;
+      const matchedAcc = findMatchingCommitteeAccount(mergedAccounts, currentUser);
+      if (matchedAcc && isAccountLoginBlocked(matchedAcc, nominations)) {
+        if (matchedAcc.loginLocked === undefined && !matchedAcc.loginUnlockedAt) {
+          void lockCommitteeAccountLoginInFirestore(matchedAcc).catch(() => {});
+        }
+        setBlockedLogoutAccount(matchedAcc);
+        void handleLogout();
+      }
+      return;
+    }
+
+    if (nominations.length === 0 || accounts.length === 0) return;
+
+    accounts.forEach((acc) => {
+      if (isAdminAccount(acc)) return;
+      if (acc.loginLocked !== undefined || acc.loginUnlockedAt) return;
+      if (reconciledLockIdsRef.current.has(acc.id)) return;
+      if (isAccountLoginBlocked(acc, nominations)) {
+        reconciledLockIdsRef.current.add(acc.id);
+        setAccounts((prev) =>
+          prev.map((a) =>
+            a.id === acc.id
+              ? {
+                  ...a,
+                  loginLocked: true,
+                  hasSubmittedNomination: true,
+                  loginLockedAt: a.loginLockedAt || new Date().toISOString(),
+                }
+              : a
+          )
+        );
+        void lockCommitteeAccountLoginInFirestore(acc).catch(() => {});
+      }
+    });
+  }, [currentUser, mergedAccounts, accounts, nominations]);
+
   // If user is not logged in, render Login Screen with custom compass cursor
   if (!currentUser) {
     return (
       <>
         <CompassCursor />
-        <LoginView onLoginSuccess={handleLoginSuccess} accounts={mergedAccounts} />
+        <LoginView
+          onLoginSuccess={handleLoginSuccess}
+          accounts={mergedAccounts}
+          initialBlockedAccount={blockedLogoutAccount}
+        />
       </>
     );
   }
@@ -1172,6 +1334,7 @@ export default function App() {
                   isAddModalOpenOpenDirectly={openAddNominationDirectly}
                   onCloseAddModalDirectly={() => setOpenAddNominationDirectly(false)}
                   currentUser={currentUser}
+                  onLogoutAfterSubmit={handleLogout}
                 />
               </ViewErrorBoundary>
             )}
@@ -1226,6 +1389,7 @@ export default function App() {
                   currentUser={currentUser}
                   setActiveTab={handleTabChange}
                   onUpdateAccount={handleUpdateAccount}
+                  onToggleLoginLock={handleToggleAccountLoginLock}
                 />
               </ViewErrorBoundary>
             )}
@@ -1234,12 +1398,14 @@ export default function App() {
               <ViewErrorBoundary viewName="Manajemen Akun">
                 <AccountsView
                   accounts={mergedAccounts}
+                  nominations={nominations}
                   whatsappContacts={whatsappContacts}
                   onBulkSaveWhatsAppContacts={handleBulkSaveWhatsAppContacts}
                   onAddAccount={handleAddAccount}
                   onAddBatchAccounts={handleAddBatchAccounts}
                   onDeleteAccount={handleDeleteAccount}
                   onUpdateAccount={handleUpdateAccount}
+                  onToggleLoginLock={handleToggleAccountLoginLock}
                   currentUser={currentUser}
                   onLogout={handleLogout}
                   onSwitchUser={(acc) => {
@@ -1247,10 +1413,12 @@ export default function App() {
                     const session: UserSession = {
                       id: acc.id,
                       idPersonalia: acc.idPersonalia,
+                      username: acc.username,
                       name: acc.name,
                       role: `${acc.role} (${roleOpt.name.toUpperCase()})`,
                       category: acc.category,
                       accountType: roleOpt.id,
+                      authType: 'committee',
                       email: `${acc.name.toLowerCase().replace(/[^a-z]/g, '')}@penganugerahan.id`,
                       phone: acc.phone || '',
                       loginTime: new Date().toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' }),

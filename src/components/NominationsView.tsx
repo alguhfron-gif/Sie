@@ -383,6 +383,7 @@ interface NominationsViewProps {
   isAddModalOpenOpenDirectly?: boolean;
   onCloseAddModalDirectly?: () => void;
   currentUser?: UserSession | null;
+  onLogoutAfterSubmit?: () => void;
 }
 
 // Konversi aman nilai apapun ke lowercase string agar tidak pernah throw "toLowerCase is not a function"
@@ -446,6 +447,7 @@ export const NominationsView: React.FC<NominationsViewProps> = ({
   isAddModalOpenOpenDirectly = false,
   onCloseAddModalDirectly,
   currentUser,
+  onLogoutAfterSubmit,
 }) => {
   const isPetugas = currentUser?.category === 'petugas' || (currentUser?.role ? currentUser.role.toUpperCase().includes('PETUGAS') : false);
   const isAdmin = !isPetugas;
@@ -5621,17 +5623,30 @@ export const NominationsView: React.FC<NominationsViewProps> = ({
               </h3>
             </div>
 
-            <div className="bg-[#faf8f4] border border-[#e8e4da] rounded-2xl p-3.5 text-xs text-[#675c37] leading-relaxed font-medium">
-              Data usulan nominasi peserta telah tersimpan secara resmi dan terkunci permanen di sistem penganugerahan.
+            <div className="bg-[#faf8f4] border border-[#e8e4da] rounded-2xl p-3.5 text-xs text-[#675c37] leading-relaxed font-medium space-y-2">
+              <p>
+                Data usulan nominasi peserta telah tersimpan secara resmi dan terkunci permanen.
+              </p>
+              {!isAdmin && (
+                <p className="text-[11px] text-amber-900 bg-amber-50 border border-amber-200 rounded-xl p-2.5 font-semibold text-left">
+                  Demi menjaga privasi, akun Anda otomatis terkunci dan tidak dapat login kembali setelah pengiriman data selesai. Apabila terdapat perbaikan atau perubahan data, silakan hubungi{' '}
+                  <strong className="font-mono">082260978266</strong> untuk membuka izin login kembali.
+                </p>
+              )}
             </div>
 
             <button
               type="button"
-              onClick={() => setNominationSuccessMessage(null)}
+              onClick={() => {
+                setNominationSuccessMessage(null);
+                if (!isAdmin && onLogoutAfterSubmit) {
+                  onLogoutAfterSubmit();
+                }
+              }}
               className="w-full py-3 px-5 rounded-xl bg-[#8a7c4c] hover:bg-[#675c37] text-white text-xs sm:text-sm font-black shadow-md transition cursor-pointer flex items-center justify-center space-x-2"
             >
               <Check className="w-4 h-4" />
-              <span>Alhamdulillah, Selesai</span>
+              <span>{!isAdmin ? 'Alhamdulillah, Selesai & Keluar' : 'Alhamdulillah, Selesai'}</span>
             </button>
           </div>
         </div>

@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   User,
   Lock,
@@ -11,31 +11,70 @@ import {
   ShieldAlert,
   Film,
   Image as ImageIcon,
+  Phone,
+  Copy,
+  Check,
+  Loader2,
+  MessageCircle,
 } from 'lucide-react';
 import { UserSession, CommitteeAccount } from '../types';
 import { INITIAL_ACCOUNTS } from '../data/initialData';
 import { MiladLogo } from './MiladLogo';
 import { getRoleOptionById } from '../utils/accountRoles';
 import { NominationGuideModal } from './NominationGuideModal';
+import {
+  UNLOCK_CONTACT_PHONE,
+  buildUnlockWhatsAppUrl,
+  isAdminAccount,
+  isAccountLoginBlocked,
+} from '../utils/accountLock';
+import {
+  fetchLatestCommitteeAccountById,
+  fetchNominationsOnceForLockCheck,
+  lockCommitteeAccountLoginInFirestore,
+} from '../services/committeeService';
 
 interface LoginViewProps {
   onLoginSuccess: (user: UserSession) => void;
   accounts?: CommitteeAccount[];
+  initialBlockedAccount?: CommitteeAccount | null;
 }
 
-export const LoginView: React.FC<LoginViewProps> = ({ onLoginSuccess, accounts }) => {
+export const LoginView: React.FC<LoginViewProps> = ({
+  onLoginSuccess,
+  accounts,
+  initialBlockedAccount = null,
+}) => {
   const memberList = accounts && accounts.length > 0 ? accounts : INITIAL_ACCOUNTS;
 
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [blockedAccount, setBlockedAccount] = useState<CommitteeAccount | null>(initialBlockedAccount);
+  const [isVerifying, setIsVerifying] = useState(false);
+  const [copiedPhone, setCopiedPhone] = useState(false);
   const [isGuideOpen, setIsGuideOpen] = useState(false);
   const [guideMode, setGuideMode] = useState<'video' | 'poster'>('video');
 
-  const handleLoginSubmit = (e: React.FormEvent) => {
+  useEffect(() => {
+    if (initialBlockedAccount) {
+      setBlockedAccount(initialBlockedAccount);
+    }
+  }, [initialBlockedAccount]);
+
+  const handleCopyUnlockPhone = () => {
+    try {
+      navigator.clipboard.writeText(UNLOCK_CONTACT_PHONE);
+      setCopiedPhone(true);
+      setTimeout(() => setCopiedPhone(false), 3000);
+    } catch {}
+  };
+
+  const handleLoginSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setErrorMsg(null);
+    setBlockedAccount(null);
 
     const trimmedUser = username.trim();
     const trimmedPass = password.trim();
@@ -50,7 +89,7 @@ export const LoginView: React.FC<LoginViewProps> = ({ onLoginSuccess, accounts }
       return;
     }
 
-    // 1. Verifikasi apakah akun terdaftar dan password/PIN sesuai (mendukung Username, ID Personalia, Nama, atau ID Sistem)
+    // 1. Cari akun terdaftar (mendukung Username, ID Personalia, Nama, atau ID Sistem)
     const foundMember = memberList.find(
       (m) =>
         (m.username && m.username.toLowerCase().trim() === trimmedUser.toLowerCase()) ||
@@ -59,34 +98,70 @@ export const LoginView: React.FC<LoginViewProps> = ({ onLoginSuccess, accounts }
         m.id.toLowerCase().trim() === trimmedUser.toLowerCase()
     );
 
-    const registeredPin = foundMember
-      ? (foundMember.defaultPin || '12345678').trim()
-      : null;
-
-    // Jika akun tidak ditemukan atau password/PIN tidak cocok: Tampilkan pesan aman yang diminta user
-    if (!foundMember || trimmedPass !== registeredPin) {
+    if (!foundMember) {
       setErrorMsg('Username / ID Personalia dan password Anda salah, mohon diperhatikan lagi cara tulisnya.');
       return;
     }
 
-    // 2. Login berhasil sesuai role resmi yang ditentukan (1. Panitia, 2. Madrasah, 3. Alumni, 4. Pengurus Instansi, 5. Pengurus Daerah)
-    const resolvedRoleOption = getRoleOptionById(foundMember.accountType || (foundMember.category === 'admin' ? 'panitia' : 'madrasah'));
-    const resolvedCategory: 'admin' | 'petugas' = resolvedRoleOption.category;
-    const session: UserSession = {
-      id: foundMember.id,
-      idPersonalia: foundMember.idPersonalia,
-      username: foundMember.username,
-      name: foundMember.name,
-      role: `${foundMember.role} (${resolvedRoleOption.name.toUpperCase()})`,
-      category: resolvedCategory,
-      accountType: resolvedRoleOption.id,
-      authType: 'committee',
-      email: `${foundMember.name.toLowerCase().replace(/[^a-z0-9]/g, '')}@penganugerahan.id`,
-      phone: foundMember.phone || '',
-      loginTime: new Date().toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' }),
-    };
+    setIsVerifying(true);
+    try {
+      // Ambil status akun terbaru dari Firestore agar kunci / buka izin lintas perangkat langsung berlaku
+      const latestRemote = await fetchLatestCommitteeAccountById(foundMember.id);
+      const effectiveMember: CommitteeAccount = latestRemote
+        ? { ...foundMember, ...latestRemote }
+        : foundMember;
 
-    onLoginSuccess(session);
+      const registeredPin = (effectiveMember.defaultPin || '12345678').trim();
+
+      // Verifikasi password terlebih dahulu sebelum memeriksa status kunci akun (menjaga privasi akun)
+      if (trimmedPass !== registeredPin) {
+        setErrorMsg('Username / ID Personalia dan password Anda salah, mohon diperhatikan lagi cara tulisnya.');
+        return;
+      }
+
+      // 2. Terapkan ketentuan privasi satu kali pengisian untuk akun non-admin (Petugas)
+      if (!isAdminAccount(effectiveMember)) {
+        let isBlocked = isAccountLoginBlocked(effectiveMember);
+
+        // Jika status lock belum pernah tercatat secara eksplisit & belum dibuka admin, cek riwayat usulan
+        if (!isBlocked && effectiveMember.loginLocked === undefined && !effectiveMember.loginUnlockedAt) {
+          const existingNoms = await fetchNominationsOnceForLockCheck();
+          if (existingNoms.length > 0 && isAccountLoginBlocked(effectiveMember, existingNoms)) {
+            isBlocked = true;
+            void lockCommitteeAccountLoginInFirestore(effectiveMember).catch(() => {});
+          }
+        }
+
+        if (isBlocked) {
+          setBlockedAccount(effectiveMember);
+          setPassword('');
+          return;
+        }
+      }
+
+      // 3. Login berhasil sesuai role resmi yang ditentukan
+      const resolvedRoleOption = getRoleOptionById(
+        effectiveMember.accountType || (effectiveMember.category === 'admin' ? 'panitia' : 'madrasah')
+      );
+      const resolvedCategory: 'admin' | 'petugas' = resolvedRoleOption.category;
+      const session: UserSession = {
+        id: effectiveMember.id,
+        idPersonalia: effectiveMember.idPersonalia,
+        username: effectiveMember.username,
+        name: effectiveMember.name,
+        role: `${effectiveMember.role} (${resolvedRoleOption.name.toUpperCase()})`,
+        category: resolvedCategory,
+        accountType: resolvedRoleOption.id,
+        authType: 'committee',
+        email: `${effectiveMember.name.toLowerCase().replace(/[^a-z0-9]/g, '')}@penganugerahan.id`,
+        phone: effectiveMember.phone || '',
+        loginTime: new Date().toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' }),
+      };
+
+      onLoginSuccess(session);
+    } finally {
+      setIsVerifying(false);
+    }
   };
 
   return (
@@ -130,8 +205,73 @@ export const LoginView: React.FC<LoginViewProps> = ({ onLoginSuccess, accounts }
             </div>
           </div>
 
-          {/* White Card Container (Tampilan Bersih & Terproteksi) */}
+          {/* White Card Container */}
           <div className="bg-white border border-[#e8e4da] rounded-3xl p-6 sm:p-7 shadow-sm space-y-4">
+            {blockedAccount && (
+              <div className="bg-amber-50 border border-amber-300 text-amber-950 p-4 rounded-2xl text-xs space-y-3 animate-fadeIn">
+                <div className="flex items-start space-x-2.5">
+                  <div className="w-8 h-8 rounded-xl bg-amber-100 border border-amber-300 text-amber-700 flex items-center justify-center shrink-0">
+                    <Lock className="w-4 h-4" />
+                  </div>
+                  <div className="space-y-1">
+                    <p className="font-black text-amber-950 text-xs sm:text-[13px]">
+                      Akses Login Akun Terkunci (Sudah Mengirim Data)
+                    </p>
+                    <p className="text-[11.5px] text-amber-900 leading-relaxed">
+                      Akun <strong>{blockedAccount.name}</strong> sudah pernah masuk dan mengirim data nominasi. Sesuai ketentuan privasi, akun yang sudah mengirim data hanya mendapat kesempatan <strong>1 kali pengisian</strong> dan otomatis tidak dapat login kembali.
+                    </p>
+                  </div>
+                </div>
+
+                <div className="bg-white/90 border border-amber-200 rounded-xl p-3 space-y-2">
+                  <p className="text-[11px] text-[#24211c] leading-relaxed font-medium">
+                    Apabila Anda perlu masuk kembali untuk <strong>mengubah atau memperbaiki data nominasi</strong>, silakan hubungi nomor kami{' '}
+                    <strong className="font-mono text-emerald-800">{UNLOCK_CONTACT_PHONE}</strong> untuk membuka izin login kembali.
+                  </p>
+                  <div className="flex flex-wrap items-center gap-2 pt-0.5">
+                    <a
+                      href={buildUnlockWhatsAppUrl(
+                        blockedAccount.name,
+                        blockedAccount.idPersonalia || blockedAccount.username
+                      )}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="flex-1 min-w-[170px] py-2 px-3 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-[11px] font-extrabold flex items-center justify-center space-x-1.5 transition shadow-2xs"
+                    >
+                      <MessageCircle className="w-3.5 h-3.5 shrink-0" />
+                      <span>Hubungi WA ({UNLOCK_CONTACT_PHONE})</span>
+                    </a>
+                    <a
+                      href={`tel:${UNLOCK_CONTACT_PHONE}`}
+                      className="py-2 px-3 bg-[#faf8f4] hover:bg-[#f2eee3] border border-[#dcd7cb] text-[#24211c] rounded-xl text-[11px] font-bold flex items-center space-x-1 transition"
+                      title="Telepon Admin"
+                    >
+                      <Phone className="w-3.5 h-3.5 text-[#8a7c4c]" />
+                      <span>Telepon</span>
+                    </a>
+                    <button
+                      type="button"
+                      onClick={handleCopyUnlockPhone}
+                      className="py-2 px-3 bg-[#faf8f4] hover:bg-[#f2eee3] border border-[#dcd7cb] text-[#675c37] rounded-xl text-[11px] font-bold flex items-center space-x-1 transition cursor-pointer"
+                      title="Salin nomor kontak"
+                    >
+                      {copiedPhone ? (
+                        <>
+                          <Check className="w-3.5 h-3.5 text-emerald-600" />
+                          <span className="text-emerald-700">Tersalin</span>
+                        </>
+                      ) : (
+                        <>
+                          <Copy className="w-3.5 h-3.5 text-[#8a7c4c]" />
+                          <span>Salin</span>
+                        </>
+                      )}
+                    </button>
+                  </div>
+                </div>
+              </div>
+            )}
+
             {errorMsg && (
               <div className="bg-rose-50 border border-rose-200 text-rose-800 p-3.5 rounded-2xl text-xs flex items-start space-x-2.5 font-medium animate-fadeIn">
                 <AlertCircle className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
@@ -156,6 +296,7 @@ export const LoginView: React.FC<LoginViewProps> = ({ onLoginSuccess, accounts }
                     onChange={(e) => {
                       setUsername(e.target.value);
                       setErrorMsg(null);
+                      setBlockedAccount(null);
                     }}
                     className="w-full pl-10 pr-4 py-2.5 bg-[#faf8f4] border border-[#dcd7cb] rounded-xl text-xs text-[#24211c] placeholder-[#a9a7a2] focus:outline-none focus:ring-2 focus:ring-[#8a7c4c]/30 focus:border-[#8a7c4c] focus:bg-white font-semibold transition shadow-2xs"
                   />
@@ -194,22 +335,31 @@ export const LoginView: React.FC<LoginViewProps> = ({ onLoginSuccess, accounts }
               {/* Submit Button */}
               <button
                 type="submit"
-                className="w-full py-3 bg-[#8a7c4c] hover:bg-[#675c37] active:scale-[0.99] text-white font-extrabold rounded-xl shadow-xs transition flex items-center justify-center space-x-2 text-xs sm:text-sm cursor-pointer mt-3"
+                disabled={isVerifying}
+                className="w-full py-3 bg-[#8a7c4c] hover:bg-[#675c37] active:scale-[0.99] text-white font-extrabold rounded-xl shadow-xs transition flex items-center justify-center space-x-2 text-xs sm:text-sm cursor-pointer mt-3 disabled:opacity-60"
               >
-                <span>Masuk ke Portal</span>
-                <ArrowRight className="w-4 h-4" />
+                {isVerifying ? (
+                  <>
+                    <Loader2 className="w-4 h-4 animate-spin" />
+                    <span>Memeriksa Izin Akun...</span>
+                  </>
+                ) : (
+                  <>
+                    <span>Masuk ke Portal</span>
+                    <ArrowRight className="w-4 h-4" />
+                  </>
+                )}
               </button>
             </form>
 
-            {/* Protected Security Notice (Tanpa Tombol Cepat / Demo) */}
+            {/* Protected Security Notice */}
             <div className="pt-3 border-t border-[#f2eee3] space-y-3">
               <div className="bg-[#faf8f4] border border-[#e8e4da] rounded-2xl p-3.5 flex items-start space-x-2.5 text-xs">
                 <ShieldAlert className="w-4 h-4 text-[#8a7c4c] shrink-0 mt-0.5" />
-                <div className="space-y-0.5">
-                  <p className="font-extrabold text-[#675c37] text-[11px]">Akses Terbatas & Terproteksi</p>
+                <div className="space-y-1">
+                  <p className="font-extrabold text-[#675c37] text-[11px]">Akses Terbatas & Terproteksi Privasi</p>
                   <p className="text-[10.5px] text-[#7c7b77] leading-relaxed">
-                    Hanya panitia dan petugas yang telah didaftarkan langsung oleh Administrator melalui menu{' '}
-                    <strong>Kelola Akun</strong> yang berhak masuk ke sistem.
+                    Petugas yang <strong>belum mengirim data nominasi</strong> dapat masuk dan keluar kembali. Akun yang <strong>sudah mengirim data nominasi</strong> otomatis terkunci dan tidak dapat login kembali (hubungi <strong className="font-mono text-[#675c37]">{UNLOCK_CONTACT_PHONE}</strong> jika ingin mengubah data).
                   </p>
                 </div>
               </div>
