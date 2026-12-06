@@ -14,12 +14,12 @@ export interface GuideStepInfo {
 export const GUIDE_STEPS: GuideStepInfo[] = [
   {
     number: 1,
-    shortTitle: 'Login & Masuk',
-    title: 'Login & Masuk Halaman Alumni',
+    shortTitle: 'Batas Login',
+    title: 'Batas Login & Masuk Alumni',
     caption:
-      'Silakan buka https://award.miladsidogiri.id/ dan masuk memakai Username & Password dari Panitia. Akun Panjenengan otomatis masuk halaman Khidmah (Alumni); baca ketentuannya, lalu klik "Isi Usulan".',
-    highlightTip: 'Otomatis masuk Alumni · Klik "Isi Usulan"',
-    duration: 27.358,
+      'Perhatikan batas login: 1x kesempatan kirim data & otomatis terkunci. Belum kirim boleh masuk lagi; ubah data hubungi 082260978266. Login di award.miladsidogiri.id otomatis ke Khidmah (Alumni).',
+    highlightTip: '1x Kirim Data · Hubungi 082260978266',
+    duration: 69.430,
   },
   {
     number: 2,
@@ -78,14 +78,19 @@ export const GUIDE_VIDEO_FILENAME = 'Video_Petunjuk_Pengisian_Nominasi_Alumni_Si
 export const WHATSAPP_GUIDE_TEXT = `*PETUNJUK PENGISIAN NOMINASI KHIDMAH (ALUMNI)*
 *Sie Penganugerahan · Milad Ke-290 Pondok Pesantren Sidogiri*
 
-1. *Login & Isi Usulan:* Silakan membuka https://award.miladsidogiri.id/ lalu masuk menggunakan *Username* dan *Password* dari Panitia. Akun Panjenengan otomatis masuk ke halaman *PENGHARGAAN KHIDMAH (ALUMNI)*; mohon baca ketentuannya terlebih dahulu, lalu klik *"Isi Usulan"*.
+⚠ *KETENTUAN BATAS LOGIN PETUGAS (MOHON BERHATI-HATI):*
+• Akun hanya memiliki *kesempatan login 1 kali pengiriman data*. Setelah data nominasi dikirim, akun *otomatis terkunci* dan tidak dapat login kembali.
+• Apabila Panjenengan hanya login membaca lalu keluar *tanpa mengirim data*, akun masih dapat digunakan untuk masuk kembali.
+• Jika sudah mengirim data dan perlu mengubah isian, hubungi Panitia di *082260978266* untuk membuka izin login kembali.
+
+1. *Login & Isi Usulan:* Buka https://award.miladsidogiri.id/ lalu masuk menggunakan *Username* dan *Password* dari Panitia. Akun otomatis masuk halaman *PENGHARGAAN KHIDMAH (ALUMNI)*; baca ketentuannya terlebih dahulu, lalu klik *"Isi Usulan"*.
 2. *1. Identitas Pengusul (Baca Terlebih Dahulu):* Mohon kiranya senantiasa membaca terlebih dahulu seluruh petunjuk dan keterangan di setiap kolom agar tidak terjadi kekeliruan. Periksa serta lengkapi Nama Pengusul, Jabatan, pilihan Domisili *(PPS / LPPS)*, dan Alamat Pengusul dengan cermat.
 3. *2. Identitas Calon yang Diusulkan (Alumni):* Silakan baca keterangan kolom wajib dan opsionalnya terlebih dahulu, lalu isikan Nama Calon, Jabatan / Profesi, serta Alamat Rumah Calon secara lengkap (lengkapi No. WhatsApp / ID Personalia bila tersedia).
 4. *3. Kriteria & Alasan Penilaian (Baca & Perhatikan):* Pastikan seluruh uraian poin kriteria penilaian telah *dibaca dan diperhatikan dengan saksama* sebelum mencentang. Centang poin yang terpenuhi, *wajib uraikan Alasan & Pembuktian* pada setiap poin yang dipilih, serta tambahkan catatan pada kolom *Lain-lain* bila perlu.
 5. *4. Rekomendasi & Penilaian (Baca & Perhatikan):* Mohon baca dan perhatikan keterangan resmi Sidang Pleno Panitia terlebih dahulu, isikan *Catatan Ringkas / Rekomendasi Umum*, klik *"Kirim Usulan Peserta"*, lalu pilih *Iya* pada Verifikasi Tahap 1 & Tahap 2.
 6. *Selesai:* Muncul pemberitahuan usulan Panjenengan berhasil dikirim serta diterima resmi oleh Panitia dan terkunci permanen.`;
 
-const FONT_FAMILY = "'Sora', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif";
+const FONT_FAMILY = "'Sora', 'Noto Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif";
 const MONO_FAMILY = "'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace";
 
 function drawRoundedRect(
@@ -333,16 +338,126 @@ export function drawGuideVideoFrame(
 
   // Draw Scene-specific UI animations
   if (stepIdx === 0) {
-    // SCENE 1: Login Form -> Automatically enters Penghargaan Khidmah (Alumni) -> Clicks + Isi Usulan
-    if (progress < 0.52) {
-      const loginP = progress / 0.52;
+    // SCENE 1: Opening Batas Login & Ketentuannya (0..0.7302) -> Login Form (0.7302..0.8441) -> Auto Alumni Landing (0.8441..1.0)
+    if (progress < 0.7302) {
+      ctx.fillStyle = '#f5f2ea';
+      ctx.fillRect(bodyX, bodyY, bodyW, bodyH);
+
+      const panelX = bodyX + 34;
+      const panelY = bodyY + 18;
+      const panelW = bodyW - 68;
+      const panelH = bodyH - 36;
+
+      drawRoundedRect(ctx, panelX, panelY, panelW, panelH, 20);
+      ctx.fillStyle = '#ffffff';
+      ctx.fill();
+      ctx.strokeStyle = '#c3b68b';
+      ctx.lineWidth = 1.6;
+      ctx.stroke();
+
+      // Top warning header banner
+      drawRoundedRect(ctx, panelX + 24, panelY + 20, panelW - 48, 66, 14);
+      ctx.fillStyle = progress < 0.1615 ? '#fef3c7' : '#24211c';
+      ctx.fill();
+      ctx.strokeStyle = progress < 0.1615 ? '#d97706' : '#8a7c4c';
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'alphabetic';
+      ctx.fillStyle = progress < 0.1615 ? '#92400e' : '#c3b68b';
+      ctx.font = `800 11.5px ${FONT_FAMILY}`;
+      ctx.fillText('PERHATIAN AWAL · BATAS LOGIN & KETENTUAN PETUGAS ALUMNI', panelX + 42, panelY + 44);
+
+      ctx.fillStyle = progress < 0.1615 ? '#78350f' : '#f7f6f2';
+      ctx.font = `700 14.5px ${FONT_FAMILY}`;
+      ctx.fillText(
+        'Mohon pahami ketentuan berikut agar senantiasa berhati-hati sebelum mengirim data:',
+        panelX + 42,
+        panelY + 69
+      );
+
+      const rules = [
+        {
+          badge: 'ATURAN 01 · BATAS 1X KIRIM DATA',
+          title: 'Kesempatan Login Hanya 1 Kali Pengiriman Data Nominasi',
+          desc: 'Setelah Panjenengan menekan kirim dan konfirmasi final, akun otomatis terkunci dan tidak dapat login lagi.',
+          active: progress >= 0.1615 && progress < 0.3550,
+          done: progress >= 0.3550,
+          accent: '#b45309',
+          bg: '#fffbeb',
+        },
+        {
+          badge: 'ATURAN 02 · MASUK TANPA KIRIM DATA',
+          title: 'Belum Mengirim Data? Akun Masih Boleh Masuk & Keluar Lagi',
+          desc: 'Jika hanya login untuk membaca petunjuk lalu keluar tanpa mengirim usulan, akun tetap dapat login kembali.',
+          active: progress >= 0.3550 && progress < 0.5676,
+          done: progress >= 0.5676,
+          accent: '#15803d',
+          bg: '#ecfdf5',
+        },
+        {
+          badge: 'ATURAN 03 · PERLU UBAH DATA SETELAH KIRIM?',
+          title: 'Hubungi Panitia: 082260978266 (Buka Izin Login Kembali)',
+          desc: 'Bila data sudah terlanjur dikirim dan perlu perbaikan, silakan hubungi nomor 082260978266 untuk membuka izin login.',
+          active: progress >= 0.5676,
+          done: false,
+          accent: '#8a7c4c',
+          bg: '#f2eee3',
+        },
+      ];
+
+      rules.forEach((rule, idx) => {
+        const ry = panelY + 102 + idx * 94;
+        const rh = 82;
+        drawRoundedRect(ctx, panelX + 24, ry, panelW - 48, rh, 14);
+        ctx.fillStyle = rule.active ? rule.bg : rule.done ? '#faf8f4' : '#ffffff';
+        ctx.fill();
+        ctx.strokeStyle = rule.active ? rule.accent : rule.done ? '#c3b68b' : '#e2ddd1';
+        ctx.lineWidth = rule.active ? 2.2 : 1.2;
+        ctx.stroke();
+
+        // Left vertical accent stripe
+        drawRoundedRect(ctx, panelX + 24, ry, 8, rh, 4);
+        ctx.fillStyle = rule.active ? rule.accent : rule.done ? '#8a7c4c' : '#d8d2c5';
+        ctx.fill();
+
+        ctx.textAlign = 'left';
+        ctx.fillStyle = rule.active ? rule.accent : '#675c37';
+        ctx.font = `800 10.5px ${FONT_FAMILY}`;
+        ctx.fillText(rule.badge, panelX + 46, ry + 23);
+
+        ctx.fillStyle = '#24211c';
+        ctx.font = `800 14px ${FONT_FAMILY}`;
+        ctx.fillText(rule.title, panelX + 46, ry + 45);
+
+        ctx.fillStyle = '#4a463e';
+        ctx.font = `500 11.5px ${FONT_FAMILY}`;
+        ctx.fillText(rule.desc, panelX + 46, ry + 66);
+
+        if (idx === 2) {
+          drawRoundedRect(ctx, panelX + panelW - 196, ry + 14, 152, 26, 8);
+          ctx.fillStyle = rule.active ? '#8a7c4c' : '#f2eee3';
+          ctx.fill();
+          ctx.textAlign = 'center';
+          ctx.fillStyle = rule.active ? '#ffffff' : '#675c37';
+          ctx.font = `800 12px ${MONO_FAMILY}`;
+          ctx.fillText('082260978266', panelX + panelW - 120, ry + 31);
+        }
+      });
+
+      const activeIdx = progress < 0.3550 ? 0 : progress < 0.5676 ? 1 : 2;
+      const targetCurY = panelY + 143 + activeIdx * 94;
+      drawCursorPointer(ctx, panelX + panelW - 74, targetCurY + 14, 0);
+    } else if (progress < 0.8441) {
+      const loginP = (progress - 0.7302) / (0.8441 - 0.7302);
       ctx.fillStyle = '#efede7';
       ctx.fillRect(bodyX, bodyY, bodyW, bodyH);
 
-      const cardW = 420;
-      const cardH = 340;
+      const cardW = 450;
+      const cardH = 368;
       const cardX = bodyX + (bodyW - cardW) / 2;
-      const cardY = bodyY + 44;
+      const cardY = bodyY + 30;
 
       drawRoundedRect(ctx, cardX, cardY, cardW, cardH, 20);
       ctx.fillStyle = '#ffffff';
@@ -354,36 +469,47 @@ export function drawGuideVideoFrame(
       ctx.textAlign = 'center';
       ctx.fillStyle = '#24211c';
       ctx.font = `800 18px ${FONT_FAMILY}`;
-      ctx.fillText('SIE PENGANUGERAHAN', bodyX + bodyW / 2, cardY + 38);
+      ctx.fillText('SIE PENGANUGERAHAN', bodyX + bodyW / 2, cardY + 34);
       ctx.fillStyle = '#7c7b77';
       ctx.font = `600 11px ${FONT_FAMILY}`;
-      ctx.fillText('Portal Autentikasi Petugas Alumni Resmi', bodyX + bodyW / 2, cardY + 58);
+      ctx.fillText('Portal Autentikasi Petugas Alumni Resmi', bodyX + bodyW / 2, cardY + 53);
+
+      // Compact login-limit reminder strip inside login card
+      drawRoundedRect(ctx, cardX + 24, cardY + 66, cardW - 48, 28, 8);
+      ctx.fillStyle = '#fef3c7';
+      ctx.fill();
+      ctx.strokeStyle = '#d97706';
+      ctx.lineWidth = 1;
+      ctx.stroke();
+      ctx.fillStyle = '#92400e';
+      ctx.font = `700 10px ${FONT_FAMILY}`;
+      ctx.fillText('Batas 1x Kirim Data · Terkunci Usai Kirim · Bantuan: 082260978266', bodyX + bodyW / 2, cardY + 84);
 
       // Input 1: Username
       ctx.textAlign = 'left';
       ctx.fillStyle = '#24211c';
       ctx.font = `700 12px ${FONT_FAMILY}`;
-      ctx.fillText('Username Akun Petugas Alumni', cardX + 28, cardY + 95);
+      ctx.fillText('Username Akun Petugas Alumni', cardX + 28, cardY + 118);
 
-      drawRoundedRect(ctx, cardX + 28, cardY + 106, cardW - 56, 40, 10);
+      drawRoundedRect(ctx, cardX + 28, cardY + 128, cardW - 56, 38, 10);
       ctx.fillStyle = '#faf8f4';
       ctx.fill();
-      ctx.strokeStyle = loginP > 0.1 && loginP < 0.45 ? '#8a7c4c' : '#dcd7cb';
-      ctx.lineWidth = loginP > 0.1 && loginP < 0.45 ? 2 : 1;
+      ctx.strokeStyle = loginP > 0.08 && loginP < 0.45 ? '#8a7c4c' : '#dcd7cb';
+      ctx.lineWidth = loginP > 0.08 && loginP < 0.45 ? 2 : 1;
       ctx.stroke();
 
       const fullUser = 'iass.pamekasan';
-      const userChars = Math.floor(easeOutCubic((loginP - 0.1) / 0.35) * fullUser.length);
+      const userChars = Math.floor(easeOutCubic((loginP - 0.08) / 0.35) * fullUser.length);
       ctx.fillStyle = '#24211c';
       ctx.font = `700 13px ${MONO_FAMILY}`;
-      ctx.fillText(fullUser.slice(0, userChars), cardX + 42, cardY + 127);
+      ctx.fillText(fullUser.slice(0, userChars), cardX + 42, cardY + 151);
 
       // Input 2: Password
       ctx.fillStyle = '#24211c';
       ctx.font = `700 12px ${FONT_FAMILY}`;
-      ctx.fillText('Kata Sandi / Password', cardX + 28, cardY + 174);
+      ctx.fillText('Kata Sandi / Password', cardX + 28, cardY + 194);
 
-      drawRoundedRect(ctx, cardX + 28, cardY + 185, cardW - 56, 40, 10);
+      drawRoundedRect(ctx, cardX + 28, cardY + 204, cardW - 56, 38, 10);
       ctx.fillStyle = '#faf8f4';
       ctx.fill();
       ctx.strokeStyle = loginP >= 0.45 && loginP < 0.78 ? '#8a7c4c' : '#dcd7cb';
@@ -393,11 +519,11 @@ export function drawGuideVideoFrame(
       const passChars = Math.floor(easeOutCubic((loginP - 0.45) / 0.3) * 8);
       ctx.fillStyle = '#24211c';
       ctx.font = `700 15px ${MONO_FAMILY}`;
-      ctx.fillText('•'.repeat(passChars), cardX + 42, cardY + 207);
+      ctx.fillText('•'.repeat(passChars), cardX + 42, cardY + 228);
 
       // Button: Masuk ke Portal
       const btnClicked = loginP > 0.85;
-      const btnY = cardY + 252;
+      const btnY = cardY + 276;
       drawRoundedRect(ctx, cardX + 28, btnY, cardW - 56, 44, 12);
       ctx.fillStyle = btnClicked ? '#675c37' : '#8a7c4c';
       ctx.fill();
@@ -405,15 +531,15 @@ export function drawGuideVideoFrame(
       ctx.textAlign = 'center';
       ctx.fillStyle = '#ffffff';
       ctx.font = `800 14px ${FONT_FAMILY}`;
-      ctx.fillText('Masuk ke Portal  →', cardX + cardW / 2, btnY + 23);
+      ctx.fillText('Masuk ke Portal  →', cardX + cardW / 2, btnY + 26);
 
-      const curX = lerp(cardX + 120, cardX + cardW / 2 + 24, (loginP - 0.6) / 0.25);
-      const curY = lerp(cardY + 130, btnY + 24, (loginP - 0.6) / 0.25);
+      const curX = lerp(cardX + 345, cardX + cardW / 2 + 32, (loginP - 0.6) / 0.25);
+      const curY = lerp(cardY + 235, btnY + 22, (loginP - 0.6) / 0.25);
       const pulse = loginP > 0.84 ? clamp01((loginP - 0.84) * 6) : 0;
       drawCursorPointer(ctx, curX, curY, pulse);
     } else {
       // Directly lands on Penghargaan Khidmah (Alumni) — no branch choice needed
-      const alumniP = (progress - 0.52) / 0.48;
+      const alumniP = (progress - 0.8441) / (1 - 0.8441);
       ctx.fillStyle = '#f5f2ea';
       ctx.fillRect(bodyX, bodyY, bodyW, bodyH);
 
@@ -1210,10 +1336,10 @@ export function renderGuidePosterToCanvas(
 
   // 2-Column 6 Step Cards
   const colGap = 28;
-  const rowGap = 24;
+  const rowGap = 18;
   const cardW = (heroW - colGap) / 2;
-  const cardH = 268;
-  const gridStartY = 368;
+  const cardH = 260;
+  const gridStartY = 356;
 
   GUIDE_STEPS.forEach((step, idx) => {
     const col = idx % 2;
@@ -1229,7 +1355,7 @@ export function renderGuidePosterToCanvas(
     ctx.stroke();
 
     // Top olive stripe on card
-    drawRoundedRect(ctx, cx + 26, cy + 24, 52, 52, 14);
+    drawRoundedRect(ctx, cx + 26, cy + 22, 52, 52, 14);
     ctx.fillStyle = '#8a7c4c';
     ctx.fill();
 
@@ -1237,43 +1363,43 @@ export function renderGuidePosterToCanvas(
     ctx.textBaseline = 'middle';
     ctx.fillStyle = '#ffffff';
     ctx.font = `800 22px ${FONT_FAMILY}`;
-    ctx.fillText(`0${step.number}`, cx + 52, cy + 51);
+    ctx.fillText(`0${step.number}`, cx + 52, cy + 49);
 
     // Step Title
     ctx.textAlign = 'left';
     ctx.textBaseline = 'alphabetic';
     ctx.fillStyle = '#675c37';
     ctx.font = `700 13px ${FONT_FAMILY}`;
-    ctx.fillText(`LANGKAH 0${step.number}`, cx + 94, cy + 40);
+    ctx.fillText(`LANGKAH 0${step.number}`, cx + 94, cy + 38);
 
     ctx.fillStyle = '#24211c';
     ctx.font = `800 21px ${FONT_FAMILY}`;
-    ctx.fillText(step.title, cx + 94, cy + 68);
+    ctx.fillText(step.title, cx + 94, cy + 66);
 
     // Divider line
     ctx.fillStyle = 'rgba(36, 33, 28, 0.08)';
-    ctx.fillRect(cx + 26, cy + 92, cardW - 52, 1.5);
+    ctx.fillRect(cx + 26, cy + 88, cardW - 52, 1.5);
 
     // Body description
     ctx.fillStyle = '#3f3c35';
-    ctx.font = `500 14.5px ${FONT_FAMILY}`;
+    ctx.font = `500 14px ${FONT_FAMILY}`;
     const lines = wrapTextLines(ctx, step.caption, cardW - 52);
     lines.slice(0, 5).forEach((line, lIdx) => {
-      ctx.fillText(line, cx + 26, cy + 118 + lIdx * 20);
+      ctx.fillText(line, cx + 26, cy + 114 + lIdx * 19.5);
     });
 
     // Bottom highlight tip strip
-    drawRoundedRect(ctx, cx + 26, cy + cardH - 48, cardW - 52, 32, 10);
+    drawRoundedRect(ctx, cx + 26, cy + cardH - 46, cardW - 52, 32, 10);
     ctx.fillStyle = '#f2eee3';
     ctx.fill();
     ctx.fillStyle = '#675c37';
     ctx.font = `700 13px ${FONT_FAMILY}`;
-    ctx.fillText(`✓  ${step.highlightTip}`, cx + 38, cy + cardH - 27);
+    ctx.fillText(`✓  ${step.highlightTip}`, cx + 38, cy + cardH - 25);
   });
 
   // Important Rules Summary Box
   const noteY = gridStartY + 3 * (cardH + rowGap) + 6;
-  const noteH = 204;
+  const noteH = 264;
   drawRoundedRect(ctx, heroX, noteY, heroW, noteH, 22);
   ctx.fillStyle = '#faf8f4';
   ctx.fill();
@@ -1283,9 +1409,10 @@ export function renderGuidePosterToCanvas(
 
   ctx.fillStyle = '#675c37';
   ctx.font = `800 15.5px ${FONT_FAMILY}`;
-  ctx.fillText('CATATAN PENTING KHUSUS PETUGAS ALUMNI', heroX + 28, noteY + 34);
+  ctx.fillText('KETENTUAN BATAS LOGIN & CATATAN PENTING PETUGAS ALUMNI', heroX + 28, noteY + 32);
 
   const notes = [
+    '• Batas Login 1x Kirim Data (Mohon Berhati-hati): Jika hanya masuk & keluar tanpa kirim data tetap bisa login kembali. Setelah data dikirim, akun otomatis terkunci. Untuk ubah data / buka izin login lagi, hubungi 082260978266.',
     '• Login Otomatis Alumni: Akun langsung diarahkan ke halaman Penghargaan Khidmah (Alumni); baca ketentuannya terlebih dahulu.',
     '• Langkah 2 (Identitas Pengusul): Senantiasa membaca terlebih dahulu petunjuk & keterangan tiap kolom (termasuk PPS / LPPS) agar tidak keliru.',
     '• Langkah 4 (Kriteria & Alasan): Pastikan seluruh uraian kriteria dibaca & diperhatikan saksama sebelum mencentang dan mengisi Alasan & Pembuktian.',
@@ -1293,13 +1420,13 @@ export function renderGuidePosterToCanvas(
   ];
 
   ctx.fillStyle = '#24211c';
-  ctx.font = `600 13.5px ${FONT_FAMILY}`;
-  let ny = noteY + 62;
+  ctx.font = `600 13px ${FONT_FAMILY}`;
+  let ny = noteY + 58;
   notes.forEach((n) => {
     const wrapped = wrapTextLines(ctx, n, heroW - 56);
     wrapped.forEach((line) => {
       ctx.fillText(line, heroX + 28, ny);
-      ny += 18.5;
+      ny += 18;
     });
     ny += 3;
   });
