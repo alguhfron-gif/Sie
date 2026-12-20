@@ -27,6 +27,8 @@ import {
   Layers,
   ChevronDown,
   ChevronUp,
+  ChevronLeft,
+  ChevronRight,
   Percent,
   CheckCircle,
   Hash,
@@ -49,7 +51,11 @@ import {
 import { ResponsiveContainer, PieChart, Pie, Cell, Tooltip, Legend } from 'recharts';
 import { Transaction, TransactionCategory, TransactionType, UserSession, RapbItem } from '../types';
 import { DEFAULT_RAPB_ITEMS } from '../data/initialData';
-import { uploadReceiptImage, compressImage } from '../services/storageService';
+import {
+  compressImage,
+  getTransactionProofUrls,
+  fitProofUrlsForFirestore,
+} from '../services/storageService';
 import { exportToCSV } from '../services/webhookService';
 import {
   addTransactionToFirestore,
@@ -214,7 +220,9 @@ export const FinanceView: React.FC<FinanceViewProps> = ({
 
   // Proof Image Preview Modal State
   const [selectedProofTrx, setSelectedProofTrx] = useState<Transaction | null>(null);
+  const [activeProofIndex, setActiveProofIndex] = useState(0);
   const [isFormPhotoPreviewOpen, setIsFormPhotoPreviewOpen] = useState(false);
+  const [formPreviewIndex, setFormPreviewIndex] = useState(0);
 
   // LPJ View Mobile Display Modes ('cards' for optimized mobile card view, 'table' for horizontally scrollable table)
   const [lpjKasMobileMode, setLpjKasMobileMode] = useState<'cards' | 'table'>('cards');
@@ -244,11 +252,10 @@ export const FinanceView: React.FC<FinanceViewProps> = ({
   const [autocompleteInput, setAutocompleteInput] = useState('');
   const [isAutocompleteOpen, setIsAutocompleteOpen] = useState(false);
 
-  // Proof Upload State & Mobile Input Refs
+  // Proof Upload State & Mobile Input Refs (Supports 1, 2, or more receipts)
   const cameraInputRef = useRef<HTMLInputElement>(null);
   const galleryInputRef = useRef<HTMLInputElement>(null);
-  const [proofFile, setProofFile] = useState<File | null>(null);
-  const [proofPreviewUrl, setProofPreviewUrl] = useState<string | null>(null);
+  const [proofItems, setProofItems] = useState<{ id: string; url: string; name?: string }[]>([]);
   const [proofUrlInput, setProofUrlInput] = useState('');
   const [isUploadingProof, setIsUploadingProof] = useState(false);
 
@@ -281,13 +288,20 @@ export const FinanceView: React.FC<FinanceViewProps> = ({
     if (!videoRef.current) return;
     const video = videoRef.current;
     const canvas = document.createElement('canvas');
-    canvas.width = Math.min(800, video.videoWidth || 640);
+    canvas.width = Math.min(850, video.videoWidth || 640);
     canvas.height = Math.round(canvas.width * ((video.videoHeight || 480) / (video.videoWidth || 640)));
     const ctx = canvas.getContext('2d');
     if (ctx) {
       ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
-      const dataUrl = canvas.toDataURL('image/jpeg', 0.7);
-      setProofPreviewUrl(dataUrl);
+      const dataUrl = canvas.toDataURL('image/jpeg', 0.68);
+      setProofItems((prev) => [
+        ...prev,
+        {
+          id: `proof-cam-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+          url: dataUrl,
+          name: `Foto Kamera ${prev.length + 1}`,
+        },
+      ]);
     }
     stopLiveCamera();
   };
@@ -518,8 +532,9 @@ export const FinanceView: React.FC<FinanceViewProps> = ({
     setAmount(0);
     setRecipient('');
     setNotes('');
-    setProofFile(null);
-    setProofPreviewUrl(null);
+    setProofItems([]);
+    setProofUrlInput('');
+    setFormPreviewIndex(0);
     setIsUploadingProof(false);
 
     if (prefilledPos) {
@@ -568,8 +583,14 @@ export const FinanceView: React.FC<FinanceViewProps> = ({
     setNotes(trx.notes || '');
     setReceiptNumber(trx.receiptNumber || '');
     setAutocompleteInput(trx.programName || '');
-    setProofFile(null);
-    setProofPreviewUrl(trx.proofUrl || null);
+    const existingProofs = getTransactionProofUrls(trx).map((url, idx) => ({
+      id: `proof-existing-${trx.id}-${idx}`,
+      url,
+      name: `Nota ${idx + 1}`,
+    }));
+    setProofItems(existingProofs);
+    setProofUrlInput('');
+    setFormPreviewIndex(0);
     setIsUploadingProof(false);
     setIsModalOpen(true);
   };
@@ -578,9 +599,9 @@ export const FinanceView: React.FC<FinanceViewProps> = ({
     stopLiveCamera();
     setIsModalOpen(false);
     setEditingTransaction(null);
-    setProofFile(null);
-    setProofPreviewUrl(null);
+    setProofItems([]);
     setProofUrlInput('');
+    setFormPreviewIndex(0);
     setIsUploadingProof(false);
     setIsAutocompleteOpen(false);
     if (cameraInputRef.current) cameraInputRef.current.value = '';
@@ -589,34 +610,82 @@ export const FinanceView: React.FC<FinanceViewProps> = ({
   };
 
   const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    if (e.target.files && e.target.files[0]) {
-      const file = e.target.files[0];
-      setProofFile(file);
-      setIsUploadingProof(true);
-      try {
-        const compressed = await compressImage(file, 1000, 0.75);
-        setProofPreviewUrl(compressed);
-      } catch (err) {
-        console.warn('Canvas compression notice, falling back to direct reader:', err);
-        const reader = new FileReader();
-        reader.onload = () => {
-          if (typeof reader.result === 'string') {
-            setProofPreviewUrl(reader.result);
+    const fileList: File[] = e.target.files ? Array.from<File>(e.target.files) : [];
+    if (fileList.length === 0) return;
+
+    setIsUploadingProof(true);
+    try {
+      const targetDim = proofItems.length + fileList.length >= 3 ? 820 : 950;
+      const targetQuality = proofItems.length + fileList.length >= 3 ? 0.62 : 0.72;
+
+      const addedItems: { id: string; url: string; name?: string }[] = [];
+      for (let i = 0; i < fileList.length; i++) {
+        const file = fileList[i];
+        try {
+          const compressed = await compressImage(file, targetDim, targetQuality);
+          addedItems.push({
+            id: `proof-${Date.now()}-${i}-${Math.random().toString(36).slice(2, 6)}`,
+            url: compressed,
+            name: file.name,
+          });
+        } catch (err) {
+          console.warn('Canvas compression notice, falling back to direct reader:', err);
+          const fallbackUrl = await new Promise<string | null>((resolve) => {
+            const reader = new FileReader();
+            reader.onload = () => resolve(typeof reader.result === 'string' ? reader.result : null);
+            reader.onerror = () => resolve(null);
+            reader.readAsDataURL(file);
+          });
+          if (fallbackUrl) {
+            addedItems.push({
+              id: `proof-${Date.now()}-${i}-${Math.random().toString(36).slice(2, 6)}`,
+              url: fallbackUrl,
+              name: file.name,
+            });
           }
-        };
-        reader.readAsDataURL(file);
-      } finally {
-        setIsUploadingProof(false);
+        }
       }
+
+      if (addedItems.length > 0) {
+        setProofItems((prev) => [...prev, ...addedItems]);
+      }
+    } finally {
+      setIsUploadingProof(false);
+      if (cameraInputRef.current) cameraInputRef.current.value = '';
+      if (galleryInputRef.current) galleryInputRef.current.value = '';
     }
   };
 
-  const handleRemoveProof = () => {
-    setProofFile(null);
-    setProofPreviewUrl(null);
+  const handleAddProofUrl = () => {
+    const trimmed = proofUrlInput.trim();
+    if (!trimmed) return;
+    if (!trimmed.startsWith('http://') && !trimmed.startsWith('https://') && !trimmed.startsWith('data:image/')) {
+      setToast({
+        type: 'error',
+        title: 'Link Tidak Valid',
+        message: 'Masukkan URL gambar yang diawali https://, http://, atau pilih foto dari kamera/galeri.',
+      });
+      return;
+    }
+    setProofItems((prev) => [
+      ...prev,
+      {
+        id: `proof-url-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+        url: trimmed,
+        name: `Link Nota ${prev.length + 1}`,
+      },
+    ]);
     setProofUrlInput('');
-    if (cameraInputRef.current) cameraInputRef.current.value = '';
-    if (galleryInputRef.current) galleryInputRef.current.value = '';
+  };
+
+  const handleRemoveProofItem = (idToRemove: string) => {
+    setProofItems((prev) => {
+      const next = prev.filter((item) => item.id !== idToRemove);
+      if (formPreviewIndex >= next.length) {
+        setFormPreviewIndex(Math.max(0, next.length - 1));
+      }
+      return next;
+    });
   };
 
   // Simpan Penambahan Saldo Anggaran (Penerimaan / Top-Up Kas) langsung ke Firestore
@@ -648,6 +717,7 @@ export const FinanceView: React.FC<FinanceViewProps> = ({
         programName: 'Penerimaan Saldo Anggaran',
         receiptNumber: `KAS-IN-${Date.now().toString().slice(-4)}`,
         proofUrl: '',
+        proofUrls: [],
       };
 
       // Simpan 1 kali saja secara bersih
@@ -886,24 +956,34 @@ export const FinanceView: React.FC<FinanceViewProps> = ({
     if (!title.trim() || amount <= 0) return;
     isSubmittingRef.current = true;
 
-    let uploadedProofUrl: string | undefined = editingTransaction?.proofUrl;
+    const rawProofUrls = proofItems.map((item) => item.url.trim()).filter(Boolean);
+    const pendingUrl = proofUrlInput.trim();
+    if (
+      pendingUrl &&
+      (pendingUrl.startsWith('http://') || pendingUrl.startsWith('https://') || pendingUrl.startsWith('data:image/')) &&
+      !rawProofUrls.includes(pendingUrl)
+    ) {
+      rawProofUrls.push(pendingUrl);
+    }
 
-    if (proofPreviewUrl && proofPreviewUrl.startsWith('data:')) {
-      // Foto telah terkompresi di memori: gunakan langsung untuk penyimpanan instan (0.1 detik)
-      uploadedProofUrl = proofPreviewUrl;
-    } else if (proofFile) {
+    let finalProofUrls: string[] = [];
+    if (rawProofUrls.length > 0) {
       setIsUploadingProof(true);
       try {
-        uploadedProofUrl = await uploadReceiptImage(proofFile);
-      } catch (err) {
-        console.error('Gagal mengunggah foto kuitansi:', err);
+        const fitted = await fitProofUrlsForFirestore(rawProofUrls, 820_000);
+        if (!fitted.withinLimit) {
+          setToast({
+            type: 'error',
+            title: 'Ukuran Total Nota Terlalu Besar',
+            message: 'Jumlah foto nota melebihi kapasitas penyimpanan 1 transaksi. Kurangi sebagian foto atau lampirkan link URL gambar.',
+          });
+          isSubmittingRef.current = false;
+          return;
+        }
+        finalProofUrls = fitted.urls;
       } finally {
         setIsUploadingProof(false);
       }
-    } else if (proofUrlInput && proofUrlInput.trim()) {
-      uploadedProofUrl = proofUrlInput.trim();
-    } else if (proofPreviewUrl === null) {
-      uploadedProofUrl = undefined;
     }
 
     const numQty = typeof qty === 'number' ? qty : parseFloat(qty) || 1;
@@ -948,7 +1028,8 @@ export const FinanceView: React.FC<FinanceViewProps> = ({
       date,
       notes: notes.trim() || undefined,
       receiptNumber: receiptNumber.trim() || `NOT-${Date.now().toString().slice(-4)}`,
-      proofUrl: uploadedProofUrl || '',
+      proofUrl: finalProofUrls[0] || '',
+      proofUrls: finalProofUrls,
       programName: programName.trim() || title.trim(),
       posCode: posCode.trim() || undefined,
       qty: type === 'pengeluaran' ? numQty : undefined,
@@ -1589,10 +1670,20 @@ export const FinanceView: React.FC<FinanceViewProps> = ({
       doc.text('NIP: PAN-MLD-2026-018', rightColX, currentY, { align: 'center' });
 
       // 8. BAGIAN IV: HALAMAN LAMPIRAN BUKTI FISIK NOTA & KUITANSI PENGELUARAN
-      const receiptTrxList = transactions.filter(
-        (t) => t.type === 'pengeluaran' && t.proofUrl && t.proofUrl.trim() !== ''
-      );
-      if (receiptTrxList.length > 0) {
+      const receiptEntries: { trx: Transaction; url: string; noteIdx: number; noteTotal: number }[] = [];
+      transactions.forEach((t) => {
+        if (t.type !== 'pengeluaran') return;
+        const urls = getTransactionProofUrls(t);
+        urls.forEach((url, idx) => {
+          receiptEntries.push({
+            trx: t,
+            url,
+            noteIdx: idx + 1,
+            noteTotal: urls.length,
+          });
+        });
+      });
+      if (receiptEntries.length > 0) {
         doc.addPage();
         let lampiranY = 16;
         doc.setFontSize(11);
@@ -1622,8 +1713,8 @@ export const FinanceView: React.FC<FinanceViewProps> = ({
         const gap = 8;
         let cardCountOnPage = 0;
 
-        for (let i = 0; i < receiptTrxList.length; i++) {
-          const trx = receiptTrxList[i];
+        for (let i = 0; i < receiptEntries.length; i++) {
+          const { trx, url: proofImgUrl, noteIdx, noteTotal } = receiptEntries[i];
           if (cardCountOnPage >= 2) {
             doc.addPage();
             lampiranY = 16;
@@ -1647,7 +1738,8 @@ export const FinanceView: React.FC<FinanceViewProps> = ({
           doc.setFontSize(8.5);
           doc.setFont('helvetica', 'bold');
           doc.setTextColor(138, 124, 76);
-          doc.text(`Lampiran #${i + 1} • ${trx.receiptNumber || 'NOTA'} • ${formatLpjDateIndo(trx.date)}`, cardX + 4, cardY + 5.5);
+          const notaSuffix = noteTotal > 1 ? ` (Nota ${noteIdx}/${noteTotal})` : '';
+          doc.text(`Lampiran #${i + 1} • ${trx.receiptNumber || 'NOTA'}${notaSuffix} • ${formatLpjDateIndo(trx.date)}`, cardX + 4, cardY + 5.5);
 
           doc.setFontSize(9);
           doc.setTextColor(190, 18, 60);
@@ -1665,7 +1757,7 @@ export const FinanceView: React.FC<FinanceViewProps> = ({
           const imgAreaX = cardX + 4;
           const imgAreaY = cardY + 16;
 
-          const loadedImg = await loadImageForPdf(trx.proofUrl || '');
+          const loadedImg = await loadImageForPdf(proofImgUrl);
           if (loadedImg) {
             try {
               const imgRatio = loadedImg.width / loadedImg.height;
@@ -2439,9 +2531,22 @@ export const FinanceView: React.FC<FinanceViewProps> = ({
     return matchesSearch && matchesType && matchesCategory && matchesPos;
   });
 
-  // Receipts List for LPJ Appendix
+  // Receipts List for LPJ Appendix (flattened so every receipt from 1, 2, or more uploads appears)
   const receiptTransactions = useMemo(() => {
-    return transactions.filter((t) => t.type === 'pengeluaran' && t.proofUrl);
+    const entries: { trx: Transaction; url: string; noteIdx: number; noteTotal: number }[] = [];
+    transactions.forEach((t) => {
+      if (t.type !== 'pengeluaran') return;
+      const urls = getTransactionProofUrls(t);
+      urls.forEach((url, idx) => {
+        entries.push({
+          trx: t,
+          url,
+          noteIdx: idx + 1,
+          noteTotal: urls.length,
+        });
+      });
+    });
+    return entries;
   }, [transactions]);
 
   // Auto-recalculate RAPB Budget: JUMLAH = QTM * VOL * SATUAN
@@ -3650,19 +3755,20 @@ export const FinanceView: React.FC<FinanceViewProps> = ({
 
             {receiptTransactions.length > 0 ? (
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-6">
-                {receiptTransactions.map((trx, idx) => (
+                {receiptTransactions.map(({ trx, url, noteIdx, noteTotal }, idx) => (
                   <div
-                    key={trx.id}
+                    key={`${trx.id}-proof-${noteIdx}`}
                     className="border border-slate-300 rounded-2xl p-4 bg-white shadow-2xs space-y-3 break-inside-avoid"
                   >
                     <div className="flex items-start justify-between border-b pb-2 border-slate-200 text-xs">
                       <div>
                         <span className="font-bold text-[#8a7c4c] font-mono text-[11px] block">
-                          Lampiran #{idx + 1} • {trx.receiptNumber || 'NOTA'} • {formatLpjDateIndo(trx.date)}
+                          Lampiran #{idx + 1} • {trx.receiptNumber || 'NOTA'}
+                          {noteTotal > 1 ? ` (Nota ${noteIdx}/${noteTotal})` : ''} • {formatLpjDateIndo(trx.date)}
                         </span>
                         <h4 className="font-extrabold text-slate-900 text-xs">{trx.title}</h4>
                       </div>
-                      <span className="font-black text-xs text-rose-700 bg-rose-50 px-2 py-0.5 rounded-lg border border-rose-200">
+                      <span className="font-black text-xs text-rose-700 bg-rose-50 px-2 py-0.5 rounded-lg border border-rose-200 shrink-0">
                         {formatIDR(trx.amount)}
                       </span>
                     </div>
@@ -3685,8 +3791,8 @@ export const FinanceView: React.FC<FinanceViewProps> = ({
                     {/* Receipt Image Display */}
                     <div className="rounded-xl overflow-hidden border border-slate-200 bg-slate-100 flex items-center justify-center p-1 max-h-72">
                       <img
-                        src={trx.proofUrl}
-                        alt={`Nota ${trx.receiptNumber}`}
+                        src={url}
+                        alt={`Nota ${trx.receiptNumber || ''}${noteTotal > 1 ? ` #${noteIdx}` : ''}`}
                         className="max-h-68 w-auto object-contain rounded-lg"
                       />
                     </div>
@@ -4519,25 +4625,41 @@ export const FinanceView: React.FC<FinanceViewProps> = ({
                       {/* Thumbnail & Actions */}
                       <div className="flex items-center justify-between pt-1">
                         <div className="flex items-center space-x-2">
-                          {t.proofUrl ? (
-                            <button
-                              type="button"
-                              onClick={() => setSelectedProofTrx(t)}
-                              className="flex items-center space-x-1.5 p-1 bg-slate-50 hover:bg-slate-100 rounded-xl border border-slate-200 transition cursor-pointer"
-                              title="Buka Foto Nota"
-                            >
-                              <img
-                                src={t.proofUrl}
-                                alt="Thumbnail"
-                                className="w-10 h-10 object-cover rounded-lg border border-slate-200"
-                              />
-                              <span className="text-[10px] font-bold text-[#8a7c4c] pr-1">Lihat Nota</span>
-                            </button>
-                          ) : (
-                            <span className="text-[10px] text-slate-400 italic bg-slate-50 px-2 py-1 rounded-lg">
-                              Tanpa Bukti
-                            </span>
-                          )}
+                          {(() => {
+                            const proofs = getTransactionProofUrls(t);
+                            if (proofs.length === 0) {
+                              return (
+                                <span className="text-[10px] text-slate-400 italic bg-slate-50 px-2 py-1 rounded-lg">
+                                  Tanpa Bukti
+                                </span>
+                              );
+                            }
+                            return (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setActiveProofIndex(0);
+                                  setSelectedProofTrx(t);
+                                }}
+                                className="flex items-center space-x-1.5 p-1 bg-slate-50 hover:bg-slate-100 rounded-xl border border-slate-200 transition cursor-pointer"
+                                title={`Buka ${proofs.length} Foto Nota`}
+                              >
+                                <div className="flex -space-x-3 shrink-0">
+                                  {proofs.slice(0, 2).map((url, pIdx) => (
+                                    <img
+                                      key={pIdx}
+                                      src={url}
+                                      alt={`Thumbnail Nota ${pIdx + 1}`}
+                                      className="w-10 h-10 object-cover rounded-lg border-2 border-white shadow-2xs"
+                                    />
+                                  ))}
+                                </div>
+                                <span className="text-[10px] font-bold text-[#8a7c4c] pr-1.5 pl-0.5 whitespace-nowrap">
+                                  {proofs.length > 1 ? `Lihat ${proofs.length} Nota` : 'Lihat Nota'}
+                                </span>
+                              </button>
+                            );
+                          })()}
                         </div>
 
                         <div className="flex items-center space-x-2">
@@ -4629,27 +4751,46 @@ export const FinanceView: React.FC<FinanceViewProps> = ({
 
                           {/* THUMBNAIL FOTO NOTA LANGSUNG DI BARIS TABEL */}
                           <td className="p-3.5 text-center">
-                            {t.proofUrl ? (
-                              <button
-                                type="button"
-                                onClick={() => setSelectedProofTrx(t)}
-                                className="group relative inline-block rounded-xl overflow-hidden border border-slate-200 hover:border-[#8a7c4c] shadow-2xs transition transform hover:scale-105 cursor-pointer"
-                                title="Klik untuk Pratinjau Nota Penuh"
-                              >
-                                <img
-                                  src={t.proofUrl}
-                                  alt={`Nota ${t.receiptNumber}`}
-                                  className="w-12 h-12 object-cover rounded-xl"
-                                />
-                                <div className="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 flex items-center justify-center transition text-white">
-                                  <Eye className="w-3.5 h-3.5" />
-                                </div>
-                              </button>
-                            ) : (
-                              <span className="text-[11px] text-slate-400 italic bg-slate-50 px-2.5 py-1 rounded-xl">
-                                Tanpa Foto
-                              </span>
-                            )}
+                            {(() => {
+                              const proofs = getTransactionProofUrls(t);
+                              if (proofs.length === 0) {
+                                return (
+                                  <span className="text-[11px] text-slate-400 italic bg-slate-50 px-2.5 py-1 rounded-xl">
+                                    Tanpa Foto
+                                  </span>
+                                );
+                              }
+                              return (
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setActiveProofIndex(0);
+                                    setSelectedProofTrx(t);
+                                  }}
+                                  className="group relative inline-flex items-center justify-center rounded-xl transition transform hover:scale-105 cursor-pointer"
+                                  title={`Klik untuk Pratinjau ${proofs.length} Nota`}
+                                >
+                                  <div className="flex -space-x-4 items-center">
+                                    {proofs.slice(0, 2).map((url, pIdx) => (
+                                      <img
+                                        key={pIdx}
+                                        src={url}
+                                        alt={`Nota ${t.receiptNumber || ''} #${pIdx + 1}`}
+                                        className="w-11 h-11 object-cover rounded-xl border-2 border-white shadow-xs group-hover:border-[#8a7c4c]"
+                                      />
+                                    ))}
+                                  </div>
+                                  {proofs.length > 1 && (
+                                    <span className="absolute -bottom-1.5 -right-1.5 px-1.5 py-0.5 bg-[#24211c] text-[#efede7] text-[9.5px] font-black rounded-md shadow-xs border border-white">
+                                      {proofs.length}
+                                    </span>
+                                  )}
+                                  <div className="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 flex items-center justify-center transition text-white rounded-xl">
+                                    <Eye className="w-3.5 h-3.5" />
+                                  </div>
+                                </button>
+                              );
+                            })()}
                           </td>
 
                           <td className="p-3.5 text-right font-black text-sm">
@@ -4699,159 +4840,267 @@ export const FinanceView: React.FC<FinanceViewProps> = ({
       {/* =========================================================================
           MODAL: PRATINJAU FOTO NOTA BUKTI FISIK (LIGHTBOX MODAL)
           ========================================================================= */}
-      {selectedProofTrx && (
-        <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4 overflow-y-auto">
-          <div className="bg-white w-full max-w-xl rounded-3xl shadow-2xl border border-[rgba(36,33,28,0.15)] overflow-hidden text-slate-800 my-auto animate-in fade-in zoom-in duration-200">
-            {/* Modal Header */}
-            <div className="bg-[#24211c] text-white p-4 sm:p-5 flex items-center justify-between border-b border-[#38342c]">
-              <div className="flex items-center space-x-2.5 min-w-0">
-                <div className="w-9 h-9 rounded-xl bg-[#8a7c4c] text-white flex items-center justify-center font-bold shrink-0">
-                  <Receipt className="w-5 h-5" />
-                </div>
-                <div className="truncate">
-                  <h3 className="font-extrabold text-sm sm:text-base text-white truncate">
-                    Bukti Fisik: {selectedProofTrx.title}
-                  </h3>
-                  <p className="text-[11px] text-[#c3b68b] font-mono font-bold">
-                    No. Nota: {selectedProofTrx.receiptNumber || '-'} • {selectedProofTrx.date}
-                  </p>
-                </div>
-              </div>
+      {selectedProofTrx && (() => {
+        const modalProofUrls = getTransactionProofUrls(selectedProofTrx);
+        const safeIdx = Math.min(activeProofIndex, Math.max(0, modalProofUrls.length - 1));
+        const activeProofUrl = modalProofUrls[safeIdx] || '';
+        const isDataUrl = activeProofUrl.startsWith('data:');
 
-              <button
-                type="button"
-                onClick={() => setSelectedProofTrx(null)}
-                className="w-8 h-8 rounded-full bg-white/10 hover:bg-white/20 text-slate-300 flex items-center justify-center transition cursor-pointer shrink-0 ml-2"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-
-            {/* Modal Body */}
-            <div className="p-5 space-y-4">
-              {/* Metadata Badges */}
-              <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 text-xs bg-slate-50 p-3 rounded-2xl border border-slate-200">
-                <div>
-                  <span className="text-slate-400 block text-[10px]">Total Nominal:</span>
-                  <span className="font-black text-rose-700 text-sm">{formatIDR(selectedProofTrx.amount)}</span>
+        return (
+          <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4 overflow-y-auto">
+            <div className="bg-white w-full max-w-2xl rounded-3xl shadow-2xl border border-[rgba(36,33,28,0.15)] overflow-hidden text-slate-800 my-auto animate-in fade-in zoom-in duration-200">
+              {/* Modal Header */}
+              <div className="bg-[#24211c] text-white p-4 sm:p-5 flex items-center justify-between border-b border-[#38342c]">
+                <div className="flex items-center space-x-2.5 min-w-0">
+                  <div className="w-9 h-9 rounded-xl bg-[#8a7c4c] text-white flex items-center justify-center font-bold shrink-0">
+                    <Receipt className="w-5 h-5" />
+                  </div>
+                  <div className="truncate">
+                    <h3 className="font-extrabold text-sm sm:text-base text-white truncate">
+                      Bukti Fisik: {selectedProofTrx.title}
+                    </h3>
+                    <p className="text-[11px] text-[#c3b68b] font-mono font-bold">
+                      No. Nota: {selectedProofTrx.receiptNumber || '-'} • {selectedProofTrx.date}
+                      {modalProofUrls.length > 1 ? ` • Nota ${safeIdx + 1} dari ${modalProofUrls.length}` : ''}
+                    </p>
+                  </div>
                 </div>
-                <div>
-                  <span className="text-slate-400 block text-[10px]">Pos RAPB:</span>
-                  <span className="font-mono font-bold text-[#8a7c4c]">{selectedProofTrx.posCode || '-'}</span>
-                </div>
-                <div className="col-span-2 sm:col-span-1">
-                  <span className="text-slate-400 block text-[10px]">Penerima / Rekanan:</span>
-                  <span className="font-semibold text-slate-800 truncate block">
-                    {selectedProofTrx.recipient || '-'}
-                  </span>
-                </div>
-              </div>
-
-              {/* Rincian Qty */}
-              {selectedProofTrx.qty !== undefined && (
-                <div className="text-xs bg-[#fdfbf7] border border-[#8a7c4c]/20 p-2.5 rounded-xl flex items-center justify-between text-slate-800">
-                  <span>
-                    Rincian Kuantitas: <strong>{selectedProofTrx.qty} {selectedProofTrx.unit || 'buah'}</strong>
-                  </span>
-                  {selectedProofTrx.unitPrice ? (
-                    <span>Harga Satuan: <strong>{formatIDR(selectedProofTrx.unitPrice)}</strong></span>
-                  ) : null}
-                </div>
-              )}
-
-              {/* High-res Image Preview */}
-              {selectedProofTrx.proofUrl ? (
-                <div className="relative rounded-2xl overflow-hidden bg-slate-950 border border-slate-200 max-h-[420px] flex items-center justify-center p-2 group">
-                  <img
-                    src={selectedProofTrx.proofUrl}
-                    alt={`Bukti ${selectedProofTrx.title}`}
-                    className="max-h-[400px] w-auto object-contain rounded-xl shadow-md transition transform group-hover:scale-[1.01]"
-                  />
-                </div>
-              ) : (
-                <div className="p-10 bg-slate-50 rounded-2xl text-center text-slate-400 text-xs italic border border-dashed border-slate-200">
-                  Tidak ada foto kuitansi terlampir.
-                </div>
-              )}
-
-              {selectedProofTrx.notes && (
-                <p className="text-xs text-slate-600 bg-slate-50 border border-slate-200 p-3 rounded-xl italic">
-                  <strong>Catatan Verifikasi:</strong> {selectedProofTrx.notes}
-                </p>
-              )}
-
-              {/* Action Buttons */}
-              <div className="pt-2 flex items-center justify-between gap-2 border-t border-slate-100">
-                {selectedProofTrx.proofUrl && (
-                  <a
-                    href={selectedProofTrx.proofUrl}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold rounded-xl text-xs flex items-center space-x-1.5 transition cursor-pointer"
-                  >
-                    <ExternalLink className="w-3.5 h-3.5" />
-                    <span>Buka Gambar Asli</span>
-                  </a>
-                )}
 
                 <button
                   type="button"
                   onClick={() => setSelectedProofTrx(null)}
-                  className="ml-auto px-5 py-2 bg-[#8a7c4c] hover:bg-[#6f633a] text-white font-extrabold rounded-xl text-xs transition cursor-pointer shadow-xs"
+                  className="w-8 h-8 rounded-full bg-white/10 hover:bg-white/20 text-slate-300 flex items-center justify-center transition cursor-pointer shrink-0 ml-2"
                 >
-                  Tutup Pratinjau
+                  <X className="w-4 h-4" />
                 </button>
+              </div>
+
+              {/* Modal Body */}
+              <div className="p-5 space-y-4">
+                {/* Metadata Badges */}
+                <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 text-xs bg-slate-50 p-3 rounded-2xl border border-slate-200">
+                  <div>
+                    <span className="text-slate-400 block text-[10px]">Total Nominal:</span>
+                    <span className="font-black text-rose-700 text-sm">{formatIDR(selectedProofTrx.amount)}</span>
+                  </div>
+                  <div>
+                    <span className="text-slate-400 block text-[10px]">Pos RAPB:</span>
+                    <span className="font-mono font-bold text-[#8a7c4c]">{selectedProofTrx.posCode || '-'}</span>
+                  </div>
+                  <div className="col-span-2 sm:col-span-1">
+                    <span className="text-slate-400 block text-[10px]">Penerima / Rekanan:</span>
+                    <span className="font-semibold text-slate-800 truncate block">
+                      {selectedProofTrx.recipient || '-'}
+                    </span>
+                  </div>
+                </div>
+
+                {/* Rincian Qty */}
+                {selectedProofTrx.qty !== undefined && (
+                  <div className="text-xs bg-[#fdfbf7] border border-[#8a7c4c]/20 p-2.5 rounded-xl flex items-center justify-between text-slate-800">
+                    <span>
+                      Rincian Kuantitas: <strong>{selectedProofTrx.qty} {selectedProofTrx.unit || 'buah'}</strong>
+                    </span>
+                    {selectedProofTrx.unitPrice ? (
+                      <span>Harga Satuan: <strong>{formatIDR(selectedProofTrx.unitPrice)}</strong></span>
+                    ) : null}
+                  </div>
+                )}
+
+                {/* High-res Image Preview with Multi-Receipt Carousel Controls */}
+                {modalProofUrls.length > 0 ? (
+                  <div className="space-y-3">
+                    <div className="relative rounded-2xl overflow-hidden bg-slate-950 border border-slate-200 max-h-[420px] flex items-center justify-center p-2 group">
+                      <img
+                        src={activeProofUrl}
+                        alt={`Bukti ${selectedProofTrx.title} Nota ${safeIdx + 1}`}
+                        className="max-h-[400px] w-auto object-contain rounded-xl shadow-md"
+                      />
+
+                      {modalProofUrls.length > 1 && (
+                        <>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setActiveProofIndex((prev) => (prev - 1 + modalProofUrls.length) % modalProofUrls.length)
+                            }
+                            className="absolute left-2.5 top-1/2 -translate-y-1/2 w-9 h-9 rounded-full bg-black/60 hover:bg-black/80 text-white flex items-center justify-center shadow-md transition cursor-pointer"
+                            aria-label="Nota sebelumnya"
+                          >
+                            <ChevronLeft className="w-5 h-5" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setActiveProofIndex((prev) => (prev + 1) % modalProofUrls.length)}
+                            className="absolute right-2.5 top-1/2 -translate-y-1/2 w-9 h-9 rounded-full bg-black/60 hover:bg-black/80 text-white flex items-center justify-center shadow-md transition cursor-pointer"
+                            aria-label="Nota berikutnya"
+                          >
+                            <ChevronRight className="w-5 h-5" />
+                          </button>
+                          <span className="absolute bottom-3 left-1/2 -translate-x-1/2 px-2.5 py-1 rounded-lg bg-black/70 text-white text-[11px] font-bold">
+                            Nota {safeIdx + 1} / {modalProofUrls.length}
+                          </span>
+                        </>
+                      )}
+                    </div>
+
+                    {/* Thumbnail Selector Strip for 2+ Receipts */}
+                    {modalProofUrls.length > 1 && (
+                      <div className="flex items-center gap-2 overflow-x-auto pb-1">
+                        {modalProofUrls.map((url, idx) => (
+                          <button
+                            key={idx}
+                            type="button"
+                            onClick={() => setActiveProofIndex(idx)}
+                            className={`relative shrink-0 rounded-xl overflow-hidden border-2 transition cursor-pointer ${
+                              idx === safeIdx
+                                ? 'border-[#8a7c4c] ring-2 ring-[#8a7c4c]/30'
+                                : 'border-slate-200 opacity-70 hover:opacity-100'
+                            }`}
+                            title={`Lihat Nota ${idx + 1}`}
+                          >
+                            <img src={url} alt={`Thumb Nota ${idx + 1}`} className="w-14 h-14 object-cover" />
+                            <span className="absolute bottom-0 inset-x-0 bg-black/65 text-white text-[9px] font-bold text-center py-0.5">
+                              #{idx + 1}
+                            </span>
+                          </button>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                ) : (
+                  <div className="p-10 bg-slate-50 rounded-2xl text-center text-slate-400 text-xs italic border border-dashed border-slate-200">
+                    Tidak ada foto kuitansi terlampir.
+                  </div>
+                )}
+
+                {selectedProofTrx.notes && (
+                  <p className="text-xs text-slate-600 bg-slate-50 border border-slate-200 p-3 rounded-xl italic">
+                    <strong>Catatan Verifikasi:</strong> {selectedProofTrx.notes}
+                  </p>
+                )}
+
+                {/* Action Buttons */}
+                <div className="pt-2 flex flex-wrap items-center justify-between gap-2 border-t border-slate-100">
+                  <div className="flex flex-wrap items-center gap-2">
+                    {activeProofUrl && (
+                      <a
+                        href={activeProofUrl}
+                        download={
+                          isDataUrl
+                            ? `Nota_${selectedProofTrx.receiptNumber || 'Transaksi'}_${safeIdx + 1}.jpg`
+                            : undefined
+                        }
+                        target={isDataUrl ? undefined : '_blank'}
+                        rel={isDataUrl ? undefined : 'noreferrer'}
+                        className="px-3.5 py-2 bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold rounded-xl text-xs flex items-center space-x-1.5 transition cursor-pointer"
+                      >
+                        {isDataUrl ? <Download className="w-3.5 h-3.5" /> : <ExternalLink className="w-3.5 h-3.5" />}
+                        <span>{isDataUrl ? `Unduh Nota ${safeIdx + 1}` : 'Buka Gambar Asli'}</span>
+                      </a>
+                    )}
+
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const trx = selectedProofTrx;
+                        setSelectedProofTrx(null);
+                        handleOpenEdit(trx);
+                      }}
+                      className="px-3.5 py-2 bg-[#f2eee3] hover:bg-[#e5dfd0] text-[#675c37] font-bold rounded-xl text-xs flex items-center space-x-1.5 transition cursor-pointer border border-[#c3b68b]/50"
+                    >
+                      <Plus className="w-3.5 h-3.5" />
+                      <span>Tambah / Edit Nota</span>
+                    </button>
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={() => setSelectedProofTrx(null)}
+                    className="ml-auto px-5 py-2 bg-[#8a7c4c] hover:bg-[#6f633a] text-white font-extrabold rounded-xl text-xs transition cursor-pointer shadow-xs"
+                  >
+                    Tutup Pratinjau
+                  </button>
+                </div>
               </div>
             </div>
           </div>
-        </div>
-      )}
+        );
+      })()}
 
       {/* MODAL: PRATINJAU FOTO NOTA DARI FORMAT INPUT */}
-      {isFormPhotoPreviewOpen && (
-        <div className="fixed inset-0 z-[70] bg-black/90 backdrop-blur-md flex flex-col justify-between p-3 sm:p-6 overflow-y-auto animate-in fade-in duration-200">
-          <div className="w-full max-w-2xl mx-auto flex items-center justify-between text-white pb-3 border-b border-white/20 shrink-0">
-            <button
-              type="button"
-              onClick={() => setIsFormPhotoPreviewOpen(false)}
-              className="px-3.5 py-2 bg-white/15 hover:bg-white/25 active:bg-white/30 text-white rounded-xl text-xs font-extrabold flex items-center space-x-2 transition cursor-pointer shadow-md"
-            >
-              <ArrowLeft className="w-4 h-4" />
-              <span>Kembali ke Form</span>
-            </button>
-            <span className="text-xs font-bold text-white/90 truncate px-2">Pratinjau Foto Nota</span>
-            <button
-              type="button"
-              onClick={() => setIsFormPhotoPreviewOpen(false)}
-              className="w-9 h-9 rounded-full bg-white/15 hover:bg-white/25 text-white flex items-center justify-center transition cursor-pointer shrink-0"
-              title="Tutup Pratinjau"
-            >
-              <X className="w-5 h-5" />
-            </button>
+      {isFormPhotoPreviewOpen && (() => {
+        const safeFormIdx = Math.min(formPreviewIndex, Math.max(0, proofItems.length - 1));
+        const activeFormProof = proofItems[safeFormIdx];
+        return (
+          <div className="fixed inset-0 z-[70] bg-black/90 backdrop-blur-md flex flex-col justify-between p-3 sm:p-6 overflow-y-auto animate-in fade-in duration-200">
+            <div className="w-full max-w-2xl mx-auto flex items-center justify-between text-white pb-3 border-b border-white/20 shrink-0">
+              <button
+                type="button"
+                onClick={() => setIsFormPhotoPreviewOpen(false)}
+                className="px-3.5 py-2 bg-white/15 hover:bg-white/25 active:bg-white/30 text-white rounded-xl text-xs font-extrabold flex items-center space-x-2 transition cursor-pointer shadow-md"
+              >
+                <ArrowLeft className="w-4 h-4" />
+                <span>Kembali ke Form</span>
+              </button>
+              <span className="text-xs font-bold text-white/90 truncate px-2">
+                Pratinjau Foto Nota{proofItems.length > 1 ? ` (${safeFormIdx + 1}/${proofItems.length})` : ''}
+              </span>
+              <button
+                type="button"
+                onClick={() => setIsFormPhotoPreviewOpen(false)}
+                className="w-9 h-9 rounded-full bg-white/15 hover:bg-white/25 text-white flex items-center justify-center transition cursor-pointer shrink-0"
+                title="Tutup Pratinjau"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+            <div className="relative my-auto py-4 flex items-center justify-center max-w-2xl w-full mx-auto">
+              {activeFormProof ? (
+                <>
+                  <img
+                    src={activeFormProof.url}
+                    alt={`Foto Nota Lampiran ${safeFormIdx + 1}`}
+                    className="max-h-[75vh] w-auto max-w-full object-contain rounded-2xl shadow-2xl border border-white/10"
+                  />
+                  {proofItems.length > 1 && (
+                    <>
+                      <button
+                        type="button"
+                        onClick={() => setFormPreviewIndex((prev) => (prev - 1 + proofItems.length) % proofItems.length)}
+                        className="absolute left-2 top-1/2 -translate-y-1/2 w-10 h-10 rounded-full bg-black/60 hover:bg-black/80 text-white flex items-center justify-center transition cursor-pointer"
+                        aria-label="Nota sebelumnya"
+                      >
+                        <ChevronLeft className="w-5 h-5" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setFormPreviewIndex((prev) => (prev + 1) % proofItems.length)}
+                        className="absolute right-2 top-1/2 -translate-y-1/2 w-10 h-10 rounded-full bg-black/60 hover:bg-black/80 text-white flex items-center justify-center transition cursor-pointer"
+                        aria-label="Nota berikutnya"
+                      >
+                        <ChevronRight className="w-5 h-5" />
+                      </button>
+                    </>
+                  )}
+                </>
+              ) : (
+                <p className="text-white text-xs">Foto nota tidak tersedia atau belum diunggah.</p>
+              )}
+            </div>
+            <div className="w-full max-w-2xl mx-auto pt-3 border-t border-white/20 flex items-center justify-center shrink-0">
+              <button
+                type="button"
+                onClick={() => setIsFormPhotoPreviewOpen(false)}
+                className="w-full sm:w-auto px-6 py-2.5 bg-[#8a7c4c] hover:bg-[#6f633a] active:scale-95 text-white rounded-xl text-xs font-black shadow-lg transition flex items-center justify-center space-x-2 cursor-pointer"
+              >
+                <ArrowLeft className="w-4 h-4" />
+                <span>Kembali ke Form Input Transaksi</span>
+              </button>
+            </div>
           </div>
-          <div className="my-auto py-4 flex items-center justify-center max-w-2xl w-full mx-auto">
-            {proofPreviewUrl ? (
-              <img
-                src={proofPreviewUrl}
-                alt="Foto Nota Lampiran"
-                className="max-h-[75vh] w-auto max-w-full object-contain rounded-2xl shadow-2xl border border-white/10"
-              />
-            ) : (
-              <p className="text-white text-xs">Foto nota tidak tersedia atau belum diunggah.</p>
-            )}
-          </div>
-          <div className="w-full max-w-2xl mx-auto pt-3 border-t border-white/20 flex items-center justify-center shrink-0">
-            <button
-              type="button"
-              onClick={() => setIsFormPhotoPreviewOpen(false)}
-              className="w-full sm:w-auto px-6 py-2.5 bg-[#8a7c4c] hover:bg-[#6f633a] active:scale-95 text-white rounded-xl text-xs font-black shadow-lg transition flex items-center justify-center space-x-2 cursor-pointer"
-            >
-              <ArrowLeft className="w-4 h-4" />
-              <span>Kembali ke Form Input Transaksi</span>
-            </button>
-          </div>
-        </div>
-      )}
+        );
+      })()}
 
       {/* =========================================================================
           FITUR 1: MODAL INPUT TRANSAKSI PINTAR (AUTOCOMPLETE & SISA ANGGARAN REAL-TIME)
@@ -5220,12 +5469,17 @@ export const FinanceView: React.FC<FinanceViewProps> = ({
                 </div>
               )}
 
-              {/* UNGGAH FOTO NOTA (BUKTI FISIK) */}
+              {/* UNGGAH FOTO NOTA (BUKTI FISIK — BISA 1, 2, ATAU LEBIH NOTA) */}
               {type === 'pengeluaran' && (
-                <div className="space-y-2">
-                  <div className="flex items-center justify-between">
+                <div className="space-y-2.5">
+                  <div className="flex flex-wrap items-center justify-between gap-1">
                     <label className="block font-bold text-slate-700 text-xs">
-                      Foto Nota / Kuitansi Fisik (Kamera HP / Berkas)
+                      Foto Nota / Kuitansi Fisik
+                      {proofItems.length > 0 && (
+                        <span className="ml-2 text-emerald-700 font-extrabold">
+                          ({proofItems.length} Nota Terlampir)
+                        </span>
+                      )}
                     </label>
                     {isUploadingProof && (
                       <span className="inline-flex items-center space-x-1 text-[10.5px] text-[#8a7c4c] font-bold animate-pulse">
@@ -5235,165 +5489,206 @@ export const FinanceView: React.FC<FinanceViewProps> = ({
                     )}
                   </div>
 
-                  {proofPreviewUrl ? (
-                    <div className="relative rounded-2xl border border-emerald-300 bg-emerald-50/50 p-3 flex items-center justify-between shadow-2xs">
-                      <div className="flex items-center space-x-3 min-w-0">
-                        <img
-                          src={proofPreviewUrl}
-                          alt="Preview Nota"
-                          className="w-14 h-14 object-cover rounded-xl border border-emerald-200 shrink-0 shadow-xs"
-                        />
-                        <div className="truncate">
-                          <p className="font-bold text-slate-900 text-xs truncate">
-                            {proofFile ? proofFile.name : 'Foto Nota Terlampir'}
-                          </p>
-                          <span className="inline-flex items-center space-x-1 text-[10.5px] text-emerald-800 font-extrabold mt-0.5">
-                            <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
-                            <span>Foto Aktif & Siap Disimpan</span>
-                          </span>
-                        </div>
-                      </div>
-
-                      <div className="flex items-center space-x-1">
-                        <button
-                          type="button"
-                          onClick={() => setIsFormPhotoPreviewOpen(true)}
-                          className="p-2 text-[#8a7c4c] hover:text-[#6f633a] hover:bg-white rounded-xl transition cursor-pointer"
-                          title="Lihat Pratinjau Foto Nota"
+                  {/* Daftar Thumbnail Nota yang Sudah Dilampirkan */}
+                  {proofItems.length > 0 && (
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                      {proofItems.map((item, idx) => (
+                        <div
+                          key={item.id}
+                          className="relative rounded-2xl border border-emerald-300 bg-emerald-50/50 p-2.5 flex items-center justify-between gap-2 shadow-2xs"
                         >
-                          <Eye className="w-4 h-4" />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={handleRemoveProof}
-                          className="p-2 text-rose-600 hover:bg-rose-100 rounded-xl transition cursor-pointer"
-                          title="Hapus / Ganti Foto"
-                        >
-                          <X className="w-4 h-4" />
-                        </button>
-                      </div>
-                    </div>
-                  ) : (
-                    <div className="space-y-2.5">
-                      {/* Hidden File Inputs for Native Camera & Gallery */}
-                      <input
-                        ref={cameraInputRef}
-                        type="file"
-                        accept="image/*"
-                        capture="environment"
-                        onChange={handleFileChange}
-                        className="hidden"
-                        tabIndex={-1}
-                      />
-                      <input
-                        ref={galleryInputRef}
-                        type="file"
-                        accept="image/*"
-                        onChange={handleFileChange}
-                        className="hidden"
-                        tabIndex={-1}
-                      />
-
-                      {/* Live In-App Camera Viewfinder */}
-                      {isLiveCameraOpen && (
-                        <div className="p-3 bg-slate-900 rounded-2xl space-y-2.5 border border-slate-700 animate-in fade-in duration-200">
-                          <div className="relative rounded-xl overflow-hidden bg-black aspect-4/3 flex items-center justify-center">
-                            <video
-                              ref={videoRef}
-                              autoPlay
-                              playsInline
-                              muted
-                              className="w-full h-full object-cover"
-                            />
-                            <div className="absolute top-2 left-2 bg-rose-600/90 text-white text-[10px] font-black px-2 py-0.5 rounded-full flex items-center space-x-1 animate-pulse">
-                              <span className="w-1.5 h-1.5 rounded-full bg-white"></span>
-                              <span>LIVE KAMERA</span>
+                          <div className="flex items-center space-x-2.5 min-w-0">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setFormPreviewIndex(idx);
+                                setIsFormPhotoPreviewOpen(true);
+                              }}
+                              className="relative shrink-0 cursor-pointer"
+                              title={`Lihat Pratinjau Nota ${idx + 1}`}
+                            >
+                              <img
+                                src={item.url}
+                                alt={`Preview Nota ${idx + 1}`}
+                                className="w-12 h-12 object-cover rounded-xl border border-emerald-200 shadow-xs"
+                              />
+                              <span className="absolute -top-1 -left-1 px-1.5 py-0.2 bg-[#24211c] text-white text-[9px] font-black rounded-md">
+                                {idx + 1}
+                              </span>
+                            </button>
+                            <div className="min-w-0">
+                              <p className="font-bold text-slate-900 text-xs truncate">
+                                {item.name || `Nota ${idx + 1}`}
+                              </p>
+                              <span className="inline-flex items-center space-x-1 text-[10px] text-emerald-800 font-bold mt-0.5">
+                                <CheckCircle2 className="w-3 h-3 text-emerald-600 shrink-0" />
+                                <span>Siap Disimpan</span>
+                              </span>
                             </div>
                           </div>
-                          <div className="flex items-center justify-center space-x-2 pt-0.5">
+
+                          <div className="flex items-center space-x-0.5 shrink-0">
                             <button
                               type="button"
-                              onClick={captureLiveFrame}
-                              className="px-4 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold text-xs rounded-xl flex items-center space-x-1.5 shadow-md transition active:scale-95 cursor-pointer"
+                              onClick={() => {
+                                setFormPreviewIndex(idx);
+                                setIsFormPhotoPreviewOpen(true);
+                              }}
+                              className="p-1.5 text-[#8a7c4c] hover:text-[#6f633a] hover:bg-white rounded-lg transition cursor-pointer"
+                              title={`Lihat Nota ${idx + 1}`}
                             >
-                              <Camera className="w-4 h-4" />
-                              <span>Ambil Foto Nota Sekarang</span>
+                              <Eye className="w-4 h-4" />
                             </button>
                             <button
                               type="button"
-                              onClick={stopLiveCamera}
-                              className="px-3.5 py-2.5 bg-slate-800 hover:bg-slate-700 text-slate-200 font-bold text-xs rounded-xl transition cursor-pointer"
+                              onClick={() => handleRemoveProofItem(item.id)}
+                              className="p-1.5 text-rose-600 hover:bg-rose-100 rounded-lg transition cursor-pointer"
+                              title={`Hapus Nota ${idx + 1}`}
                             >
-                              Tutup
+                              <X className="w-4 h-4" />
                             </button>
                           </div>
                         </div>
-                      )}
-
-                      {/* Action Buttons for Mobile */}
-                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                        {/* Tombol Kamera HP Langsung */}
-                        <button
-                          type="button"
-                          onClick={() => {
-                            if (cameraInputRef.current) {
-                              cameraInputRef.current.value = '';
-                              cameraInputRef.current.click();
-                            }
-                          }}
-                          className="flex items-center justify-center space-x-2 p-3 bg-emerald-700 hover:bg-emerald-800 text-white font-extrabold rounded-xl text-xs shadow-xs transition cursor-pointer active:scale-95 text-center"
-                        >
-                          <Camera className="w-4 h-4 text-emerald-200 shrink-0" />
-                          <span>Buka Kamera HP</span>
-                        </button>
-
-                        {/* Tombol Pilih dari Galeri */}
-                        <button
-                          type="button"
-                          onClick={() => {
-                            if (galleryInputRef.current) {
-                              galleryInputRef.current.value = '';
-                              galleryInputRef.current.click();
-                            }
-                          }}
-                          className="flex items-center justify-center space-x-2 p-3 bg-white hover:bg-slate-50 text-slate-800 font-extrabold rounded-xl text-xs border border-slate-200 shadow-xs transition cursor-pointer active:scale-95 text-center"
-                        >
-                          <Upload className="w-4 h-4 text-[#8a7c4c] shrink-0" />
-                          <span>Pilih dari Galeri / Berkas</span>
-                        </button>
-                      </div>
-
-                      {/* Tombol Alternatif Live Viewfinder Kamera In-App */}
-                      {!isLiveCameraOpen && (
-                        <div className="flex items-center justify-center pt-0.5">
-                          <button
-                            type="button"
-                            onClick={startLiveCamera}
-                            className="text-[11px] font-bold text-emerald-700 hover:text-emerald-800 flex items-center space-x-1.5 hover:underline cursor-pointer py-1"
-                          >
-                            <Camera className="w-3.5 h-3.5" />
-                            <span>Atau aktifkan Kamera Langsung di Layar</span>
-                          </button>
-                        </div>
-                      )}
-
-                      {/* Atau Input Link / URL Bukti Foto */}
-                      <div className="pt-0.5">
-                        <input
-                          type="url"
-                          placeholder="Atau tempel link URL foto nota jika ada..."
-                          value={proofUrlInput}
-                          onChange={(e) => {
-                            setProofUrlInput(e.target.value);
-                            if (e.target.value.trim().startsWith('http') || e.target.value.trim().startsWith('data:')) {
-                              setProofPreviewUrl(e.target.value.trim());
-                            }
-                          }}
-                          className="w-full px-3.5 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl text-slate-800 focus:outline-none focus:ring-1 focus:ring-[#8a7c4c]"
-                        />
-                      </div>
+                      ))}
                     </div>
                   )}
+
+                  {/* Kontrol Tambah Foto Nota (Selalu aktif agar bisa tambah 1, 2, atau lebih nota) */}
+                  <div className="space-y-2">
+                    {/* Hidden File Inputs for Native Camera & Multi-Select Gallery */}
+                    <input
+                      ref={cameraInputRef}
+                      type="file"
+                      accept="image/*"
+                      capture="environment"
+                      onChange={handleFileChange}
+                      className="hidden"
+                      tabIndex={-1}
+                    />
+                    <input
+                      ref={galleryInputRef}
+                      type="file"
+                      accept="image/*"
+                      multiple
+                      onChange={handleFileChange}
+                      className="hidden"
+                      tabIndex={-1}
+                    />
+
+                    {/* Live In-App Camera Viewfinder */}
+                    {isLiveCameraOpen && (
+                      <div className="p-3 bg-slate-900 rounded-2xl space-y-2.5 border border-slate-700 animate-in fade-in duration-200">
+                        <div className="relative rounded-xl overflow-hidden bg-black aspect-4/3 flex items-center justify-center">
+                          <video
+                            ref={videoRef}
+                            autoPlay
+                            playsInline
+                            muted
+                            className="w-full h-full object-cover"
+                          />
+                          <div className="absolute top-2 left-2 bg-rose-600/90 text-white text-[10px] font-black px-2 py-0.5 rounded-full flex items-center space-x-1 animate-pulse">
+                            <span className="w-1.5 h-1.5 rounded-full bg-white"></span>
+                            <span>LIVE KAMERA</span>
+                          </div>
+                        </div>
+                        <div className="flex items-center justify-center space-x-2 pt-0.5">
+                          <button
+                            type="button"
+                            onClick={captureLiveFrame}
+                            className="px-4 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold text-xs rounded-xl flex items-center space-x-1.5 shadow-md transition active:scale-95 cursor-pointer"
+                          >
+                            <Camera className="w-4 h-4" />
+                            <span>
+                              {proofItems.length > 0 ? `Simpan Nota #${proofItems.length + 1}` : 'Ambil Foto Nota Sekarang'}
+                            </span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={stopLiveCamera}
+                            className="px-3.5 py-2.5 bg-slate-800 hover:bg-slate-700 text-slate-200 font-bold text-xs rounded-xl transition cursor-pointer"
+                          >
+                            Tutup
+                          </button>
+                        </div>
+                      </div>
+                    )}
+
+                    {/* Action Buttons for Mobile & Desktop */}
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (cameraInputRef.current) {
+                            cameraInputRef.current.value = '';
+                            cameraInputRef.current.click();
+                          }
+                        }}
+                        className="flex items-center justify-center space-x-2 p-2.5 bg-emerald-700 hover:bg-emerald-800 text-white font-extrabold rounded-xl text-xs shadow-xs transition cursor-pointer active:scale-95 text-center"
+                      >
+                        <Camera className="w-4 h-4 text-emerald-200 shrink-0" />
+                        <span>{proofItems.length > 0 ? 'Tambah Foto Kamera HP' : 'Buka Kamera HP'}</span>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (galleryInputRef.current) {
+                            galleryInputRef.current.value = '';
+                            galleryInputRef.current.click();
+                          }
+                        }}
+                        className="flex items-center justify-center space-x-2 p-2.5 bg-white hover:bg-slate-50 text-slate-800 font-extrabold rounded-xl text-xs border border-slate-200 shadow-xs transition cursor-pointer active:scale-95 text-center"
+                      >
+                        <Upload className="w-4 h-4 text-[#8a7c4c] shrink-0" />
+                        <span>
+                          {proofItems.length > 0 ? 'Tambah dari Galeri (Bisa Banyak)' : 'Pilih dari Galeri / Berkas (Bisa Banyak)'}
+                        </span>
+                      </button>
+                    </div>
+
+                    {/* Tombol Alternatif Live Viewfinder Kamera In-App */}
+                    {!isLiveCameraOpen && (
+                      <div className="flex items-center justify-between px-1">
+                        <button
+                          type="button"
+                          onClick={startLiveCamera}
+                          className="text-[11px] font-bold text-emerald-700 hover:text-emerald-800 flex items-center space-x-1.5 hover:underline cursor-pointer py-0.5"
+                        >
+                          <Camera className="w-3.5 h-3.5" />
+                          <span>Kamera Langsung di Layar</span>
+                        </button>
+                        <span className="text-[10px] text-slate-500">
+                          Bisa unggah 1, 2 nota, atau lebih
+                        </span>
+                      </div>
+                    )}
+
+                    {/* Input Link / URL Bukti Foto + Tombol Tambah */}
+                    <div className="flex items-center gap-2 pt-0.5">
+                      <input
+                        type="url"
+                        placeholder="Atau tempel link URL foto nota lalu klik Tambah..."
+                        value={proofUrlInput}
+                        onChange={(e) => setProofUrlInput(e.target.value)}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter') {
+                            e.preventDefault();
+                            handleAddProofUrl();
+                          }
+                        }}
+                        className="flex-1 px-3.5 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl text-slate-800 focus:outline-none focus:ring-1 focus:ring-[#8a7c4c]"
+                      />
+                      <button
+                        type="button"
+                        onClick={handleAddProofUrl}
+                        disabled={!proofUrlInput.trim()}
+                        className="px-3 py-2 bg-[#f2eee3] hover:bg-[#e6e0cf] disabled:opacity-40 text-[#675c37] border border-[#c3b68b]/60 rounded-xl text-xs font-extrabold flex items-center space-x-1 transition cursor-pointer shrink-0"
+                      >
+                        <Plus className="w-3.5 h-3.5" />
+                        <span>Tambah</span>
+                      </button>
+                    </div>
+                  </div>
                 </div>
               )}
 

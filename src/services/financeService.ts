@@ -18,6 +18,7 @@ import {
 } from '../firebase';
 import { Transaction, RapbItem } from '../types';
 import { INITIAL_TRANSACTIONS } from '../data/initialData';
+import { getTransactionProofUrls } from './storageService';
 
 const TRANSACTIONS_COLLECTION = 'transactions';
 const RAPB_COLLECTION = 'rapb_items';
@@ -81,7 +82,7 @@ export function subscribeTransactions(
 
 /**
  * Add a new financial transaction to Firestore.
- * Saves date, title/uraian, posCode, qty, unit, amount/nominal, remainingBudget, and proofUrl.
+ * Saves date, title/uraian, posCode, qty, unit, amount/nominal, remainingBudget, proofUrls, and proofUrl.
  */
 export async function addTransactionToFirestore(
   newTrx: Omit<Transaction, 'id'>
@@ -89,6 +90,7 @@ export async function addTransactionToFirestore(
   const colRef = collection(db, TRANSACTIONS_COLLECTION);
   const newDocRef = doc(colRef);
   const docId = newDocRef.id;
+  const normalizedProofs = getTransactionProofUrls(newTrx);
 
   const payload = cleanForFirestore({
     date: newTrx.date || new Date().toISOString().split('T')[0],
@@ -102,7 +104,8 @@ export async function addTransactionToFirestore(
     unit: newTrx.unit || '',
     unitPrice: newTrx.unitPrice !== undefined ? Number(newTrx.unitPrice) : Number(newTrx.amount) || 0,
     remainingBudget: newTrx.remainingBudget !== undefined ? Number(newTrx.remainingBudget) : undefined,
-    proofUrl: newTrx.proofUrl || '',
+    proofUrl: normalizedProofs[0] || '',
+    proofUrls: normalizedProofs,
     receiptNumber: newTrx.receiptNumber || '',
     recipient: newTrx.recipient || '',
     notes: newTrx.notes || '',
@@ -128,7 +131,14 @@ export async function addTransactionToFirestore(
  */
 export async function updateTransactionInFirestore(updatedTrx: Transaction): Promise<void> {
   const docRef = doc(db, TRANSACTIONS_COLLECTION, updatedTrx.id);
-  const firestoreData = cleanForFirestore(updatedTrx);
+  const normalizedProofs = Array.isArray(updatedTrx.proofUrls)
+    ? updatedTrx.proofUrls.map((u) => (typeof u === 'string' ? u.trim() : '')).filter(Boolean)
+    : getTransactionProofUrls(updatedTrx);
+  const firestoreData = cleanForFirestore({
+    ...updatedTrx,
+    proofUrl: normalizedProofs[0] || '',
+    proofUrls: normalizedProofs,
+  });
 
   try {
     await resilientSetDoc(docRef, firestoreData, { merge: true });

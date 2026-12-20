@@ -203,6 +203,20 @@ export function sanitizeTransaction(raw: any, index: number = 0): Transaction {
 
   const validType: TransactionType = raw.type === 'pemasukan' ? 'pemasukan' : 'pengeluaran';
 
+  const normalizedProofUrls: string[] = [];
+  const seenProofs = new Set<string>();
+  const addProof = (val: unknown) => {
+    if (typeof val !== 'string') return;
+    const trimmed = val.trim();
+    if (!trimmed || seenProofs.has(trimmed)) return;
+    seenProofs.add(trimmed);
+    normalizedProofUrls.push(trimmed);
+  };
+  if (Array.isArray(raw.proofUrls)) {
+    raw.proofUrls.forEach(addProof);
+  }
+  addProof(raw.proofUrl);
+
   return {
     id: String(raw.id || `trx-${Date.now()}-${index}`),
     date: String(raw.date || new Date().toISOString().split('T')[0]),
@@ -212,7 +226,8 @@ export function sanitizeTransaction(raw: any, index: number = 0): Transaction {
     amount: Math.max(0, numericAmount),
     notes: raw.notes ? String(raw.notes) : undefined,
     receiptNumber: raw.receiptNumber ? String(raw.receiptNumber) : undefined,
-    proofUrl: raw.proofUrl ? String(raw.proofUrl) : undefined,
+    proofUrl: normalizedProofUrls[0] || undefined,
+    proofUrls: normalizedProofUrls.length > 0 ? normalizedProofUrls : undefined,
     programName: raw.programName ? String(raw.programName) : undefined,
     posCode: raw.posCode ? String(raw.posCode) : undefined,
     qty: typeof raw.qty === 'number' && !isNaN(raw.qty) ? raw.qty : (raw.qty ? Number(raw.qty) || undefined : undefined),

@@ -19,7 +19,7 @@ export const GUIDE_STEPS: GuideStepInfo[] = [
     caption:
       'Perhatikan batas login: 1x kesempatan kirim data & otomatis terkunci. Belum kirim boleh masuk lagi; ubah data hubungi 082260978266. Login di award.miladsidogiri.id otomatis ke Khidmah (Alumni).',
     highlightTip: '1x Kirim Data · Hubungi 082260978266',
-    duration: 69.430,
+    duration: 68.786,
   },
   {
     number: 2,
@@ -28,7 +28,7 @@ export const GUIDE_STEPS: GuideStepInfo[] = [
     caption:
       'Mohon kiranya senantiasa membaca terlebih dahulu seluruh petunjuk & keterangan kolom agar tidak keliru. Periksa Nama, Jabatan, domisili (PPS / LPPS), dan Alamat Pengusul dengan cermat.',
     highlightTip: 'Baca terlebih dahulu sebelum mengisi',
-    duration: 22.204,
+    duration: 21.568,
   },
   {
     number: 3,
@@ -37,7 +37,7 @@ export const GUIDE_STEPS: GuideStepInfo[] = [
     caption:
       'Silakan baca keterangan kolom wajib & opsionalnya terlebih dahulu. Isikan Nama Calon, Jabatan / Profesi, Alamat Rumah Calon secara lengkap, serta No. WhatsApp dan ID Personalia bila tersedia.',
     highlightTip: 'Wajib isi Nama Calon & Alamat Rumah Calon',
-    duration: 21.110,
+    duration: 21.747,
   },
   {
     number: 4,
@@ -46,7 +46,7 @@ export const GUIDE_STEPS: GuideStepInfo[] = [
     caption:
       'Pastikan seluruh uraian kriteria telah dibaca dan diperhatikan dengan saksama sebelum mencentang. Centang poin terpenuhi, wajib uraikan Alasan & Pembuktian, serta kolom 2. Lain-lain bila perlu.',
     highlightTip: 'Baca & perhatikan uraian tiap kriteria',
-    duration: 22.127,
+    duration: 21.807,
   },
   {
     number: 5,
@@ -55,16 +55,16 @@ export const GUIDE_STEPS: GuideStepInfo[] = [
     caption:
       'Mohon baca dan perhatikan keterangan Sidang Pleno Panitia terlebih dahulu, lalu isi Catatan Ringkas / Rekomendasi Umum. Klik "Kirim Usulan Peserta" dan pilih Iya pada Verifikasi Tahap 1 & 2.',
     highlightTip: 'Perhatikan keterangan lalu konfirmasi 2x',
-    duration: 22.675,
+    duration: 22.998,
   },
   {
     number: 6,
     shortTitle: 'Terkirim',
     title: 'Usulan Berhasil Dikirim',
     caption:
-      'Tampil pemberitahuan bahwa usulan Panjenengan telah berhasil dikirim. Data diterima resmi oleh Panitia dan terkunci permanen. Semoga beriringan dengan ridha Masyayikh Pondok Pesantren Sidogiri.',
+      'Tampil pemberitahuan bahwa usulan Anda telah berhasil dikirim. Data diterima resmi oleh Panitia dan terkunci permanen. Semoga beriringan dengan ridha Masyayikh Pondok Pesantren Sidogiri.',
     highlightTip: 'Selesai — Beriringan dengan Ridha Masyayikh',
-    duration: 20.750,
+    duration: 22.830,
   },
 ];
 
@@ -80,7 +80,7 @@ export const WHATSAPP_GUIDE_TEXT = `*PETUNJUK PENGISIAN NOMINASI KHIDMAH (ALUMNI
 
 ⚠ *KETENTUAN BATAS LOGIN PETUGAS (MOHON BERHATI-HATI):*
 • Akun hanya memiliki *kesempatan login 1 kali pengiriman data*. Setelah data nominasi dikirim, akun *otomatis terkunci* dan tidak dapat login kembali.
-• Apabila Panjenengan hanya login membaca lalu keluar *tanpa mengirim data*, akun masih dapat digunakan untuk masuk kembali.
+• Apabila Anda hanya login membaca lalu keluar *tanpa mengirim data*, akun masih dapat digunakan untuk masuk kembali.
 • Jika sudah mengirim data dan perlu mengubah isian, hubungi Panitia di *082260978266* untuk membuka izin login kembali.
 
 1. *Login & Isi Usulan:* Buka https://award.miladsidogiri.id/ lalu masuk menggunakan *Username* dan *Password* dari Panitia. Akun otomatis masuk halaman *PENGHARGAAN KHIDMAH (ALUMNI)*; baca ketentuannya terlebih dahulu, lalu klik *"Isi Usulan"*.
@@ -88,9 +88,9 @@ export const WHATSAPP_GUIDE_TEXT = `*PETUNJUK PENGISIAN NOMINASI KHIDMAH (ALUMNI
 3. *2. Identitas Calon yang Diusulkan (Alumni):* Silakan baca keterangan kolom wajib dan opsionalnya terlebih dahulu, lalu isikan Nama Calon, Jabatan / Profesi, serta Alamat Rumah Calon secara lengkap (lengkapi No. WhatsApp / ID Personalia bila tersedia).
 4. *3. Kriteria & Alasan Penilaian (Baca & Perhatikan):* Pastikan seluruh uraian poin kriteria penilaian telah *dibaca dan diperhatikan dengan saksama* sebelum mencentang. Centang poin yang terpenuhi, *wajib uraikan Alasan & Pembuktian* pada setiap poin yang dipilih, serta tambahkan catatan pada kolom *Lain-lain* bila perlu.
 5. *4. Rekomendasi & Penilaian (Baca & Perhatikan):* Mohon baca dan perhatikan keterangan resmi Sidang Pleno Panitia terlebih dahulu, isikan *Catatan Ringkas / Rekomendasi Umum*, klik *"Kirim Usulan Peserta"*, lalu pilih *Iya* pada Verifikasi Tahap 1 & Tahap 2.
-6. *Selesai:* Muncul pemberitahuan usulan Panjenengan berhasil dikirim serta diterima resmi oleh Panitia dan terkunci permanen.`;
+6. *Selesai:* Muncul pemberitahuan usulan Anda berhasil dikirim serta diterima resmi oleh Panitia dan terkunci permanen.`;
 
-const FONT_FAMILY = "'Sora', 'Noto Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif";
+const FONT_FAMILY = "'Sora', 'Noto Sans', 'DejaVu Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif";
 const MONO_FAMILY = "'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace";
 
 function drawRoundedRect(
@@ -338,8 +338,8 @@ export function drawGuideVideoFrame(
 
   // Draw Scene-specific UI animations
   if (stepIdx === 0) {
-    // SCENE 1: Opening Batas Login & Ketentuannya (0..0.7302) -> Login Form (0.7302..0.8441) -> Auto Alumni Landing (0.8441..1.0)
-    if (progress < 0.7302) {
+    // SCENE 1: Opening Batas Login & Ketentuannya (0..0.7276) -> Login Form (0.7276..0.8426) -> Auto Alumni Landing (0.8426..1.0)
+    if (progress < 0.7276) {
       ctx.fillStyle = '#f5f2ea';
       ctx.fillRect(bodyX, bodyY, bodyW, bodyH);
 
@@ -357,19 +357,19 @@ export function drawGuideVideoFrame(
 
       // Top warning header banner
       drawRoundedRect(ctx, panelX + 24, panelY + 20, panelW - 48, 66, 14);
-      ctx.fillStyle = progress < 0.1615 ? '#fef3c7' : '#24211c';
+      ctx.fillStyle = progress < 0.1631 ? '#fef3c7' : '#24211c';
       ctx.fill();
-      ctx.strokeStyle = progress < 0.1615 ? '#d97706' : '#8a7c4c';
+      ctx.strokeStyle = progress < 0.1631 ? '#d97706' : '#8a7c4c';
       ctx.lineWidth = 1.5;
       ctx.stroke();
 
       ctx.textAlign = 'left';
       ctx.textBaseline = 'alphabetic';
-      ctx.fillStyle = progress < 0.1615 ? '#92400e' : '#c3b68b';
+      ctx.fillStyle = progress < 0.1631 ? '#92400e' : '#c3b68b';
       ctx.font = `800 11.5px ${FONT_FAMILY}`;
       ctx.fillText('PERHATIAN AWAL · BATAS LOGIN & KETENTUAN PETUGAS ALUMNI', panelX + 42, panelY + 44);
 
-      ctx.fillStyle = progress < 0.1615 ? '#78350f' : '#f7f6f2';
+      ctx.fillStyle = progress < 0.1631 ? '#78350f' : '#f7f6f2';
       ctx.font = `700 14.5px ${FONT_FAMILY}`;
       ctx.fillText(
         'Mohon pahami ketentuan berikut agar senantiasa berhati-hati sebelum mengirim data:',
@@ -381,9 +381,9 @@ export function drawGuideVideoFrame(
         {
           badge: 'ATURAN 01 · BATAS 1X KIRIM DATA',
           title: 'Kesempatan Login Hanya 1 Kali Pengiriman Data Nominasi',
-          desc: 'Setelah Panjenengan menekan kirim dan konfirmasi final, akun otomatis terkunci dan tidak dapat login lagi.',
-          active: progress >= 0.1615 && progress < 0.3550,
-          done: progress >= 0.3550,
+          desc: 'Setelah Anda menekan kirim dan konfirmasi final, akun otomatis terkunci dan tidak dapat login lagi.',
+          active: progress >= 0.1631 && progress < 0.3548,
+          done: progress >= 0.3548,
           accent: '#b45309',
           bg: '#fffbeb',
         },
@@ -391,8 +391,8 @@ export function drawGuideVideoFrame(
           badge: 'ATURAN 02 · MASUK TANPA KIRIM DATA',
           title: 'Belum Mengirim Data? Akun Masih Boleh Masuk & Keluar Lagi',
           desc: 'Jika hanya login untuk membaca petunjuk lalu keluar tanpa mengirim usulan, akun tetap dapat login kembali.',
-          active: progress >= 0.3550 && progress < 0.5676,
-          done: progress >= 0.5676,
+          active: progress >= 0.3548 && progress < 0.5635,
+          done: progress >= 0.5635,
           accent: '#15803d',
           bg: '#ecfdf5',
         },
@@ -400,7 +400,7 @@ export function drawGuideVideoFrame(
           badge: 'ATURAN 03 · PERLU UBAH DATA SETELAH KIRIM?',
           title: 'Hubungi Panitia: 082260978266 (Buka Izin Login Kembali)',
           desc: 'Bila data sudah terlanjur dikirim dan perlu perbaikan, silakan hubungi nomor 082260978266 untuk membuka izin login.',
-          active: progress >= 0.5676,
+          active: progress >= 0.5635,
           done: false,
           accent: '#8a7c4c',
           bg: '#f2eee3',
@@ -446,11 +446,11 @@ export function drawGuideVideoFrame(
         }
       });
 
-      const activeIdx = progress < 0.3550 ? 0 : progress < 0.5676 ? 1 : 2;
+      const activeIdx = progress < 0.3548 ? 0 : progress < 0.5635 ? 1 : 2;
       const targetCurY = panelY + 143 + activeIdx * 94;
       drawCursorPointer(ctx, panelX + panelW - 74, targetCurY + 14, 0);
-    } else if (progress < 0.8441) {
-      const loginP = (progress - 0.7302) / (0.8441 - 0.7302);
+    } else if (progress < 0.8426) {
+      const loginP = (progress - 0.7276) / (0.8426 - 0.7276);
       ctx.fillStyle = '#efede7';
       ctx.fillRect(bodyX, bodyY, bodyW, bodyH);
 
@@ -539,7 +539,7 @@ export function drawGuideVideoFrame(
       drawCursorPointer(ctx, curX, curY, pulse);
     } else {
       // Directly lands on Penghargaan Khidmah (Alumni) — no branch choice needed
-      const alumniP = (progress - 0.8441) / (1 - 0.8441);
+      const alumniP = (progress - 0.8426) / (1 - 0.8426);
       ctx.fillStyle = '#f5f2ea';
       ctx.fillRect(bodyX, bodyY, bodyW, bodyH);
 
@@ -1131,7 +1131,7 @@ export function drawGuideVideoFrame(
 
     ctx.fillStyle = '#24211c';
     ctx.font = `800 15px ${FONT_FAMILY}`;
-    ctx.fillText('"Selamat, usulan Panjenengan telah berhasil dikirim.', modalX + modalW / 2, modalY + 146);
+    ctx.fillText('"Selamat, usulan Anda telah berhasil dikirim.', modalX + modalW / 2, modalY + 146);
     ctx.fillText('Semoga senantiasa beriringan dengan ridha Masyayikh Sidogiri"', modalX + modalW / 2, modalY + 168);
 
     drawRoundedRect(ctx, modalX + 36, modalY + 194, modalW - 72, 46, 12);

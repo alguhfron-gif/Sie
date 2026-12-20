@@ -33,6 +33,7 @@ export interface Transaction {
   notes?: string;
   receiptNumber?: string;
   proofUrl?: string;
+  proofUrls?: string[];
   // RAPB & Pengeluaran Kas Detail
   programName?: string;
   posCode?: string;

@@ -41,7 +41,8 @@
         "date": { "type": "string" },
         "notes": { "type": "string" },
         "receiptNumber": { "type": "string" },
-        "proofUrl": { "type": "string" }
+        "proofUrl": { "type": "string" },
+        "proofUrls": { "type": "array", "items": { "type": "string" } }
       },
       "required": ["title", "type", "category", "amount", "date"]
     },
