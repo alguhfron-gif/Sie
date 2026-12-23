@@ -44,6 +44,7 @@ import {
   deleteCommitteeAccountFromFirestore,
   lockCommitteeAccountLoginInFirestore,
   unlockCommitteeAccountLoginInFirestore,
+  fetchLatestCommitteeAccountById,
 } from './services/committeeService';
 import {
   subscribeWhatsAppContacts,
@@ -102,6 +103,8 @@ export default function App() {
   const [recoveryToast, setRecoveryToast] = useState<string | null>(null);
   const justSubmittedSessionRef = React.useRef<boolean>(false);
   const reconciledLockIdsRef = React.useRef<Set<string>>(new Set());
+  const verifiedLoginAccountRef = React.useRef<{ id: string; at: number } | null>(null);
+  const checkingActiveLockRef = React.useRef<boolean>(false);
   const [blockedLogoutAccount, setBlockedLogoutAccount] = useState<CommitteeAccount | null>(null);
 
   useEffect(() => {
@@ -307,9 +310,22 @@ export default function App() {
     };
   }, [currentUser]);
 
-  const handleLoginSuccess = (user: UserSession) => {
+  const handleLoginSuccess = (user: UserSession, freshAccount?: CommitteeAccount) => {
     justSubmittedSessionRef.current = false;
     setBlockedLogoutAccount(null);
+    if (freshAccount && freshAccount.id) {
+      verifiedLoginAccountRef.current = { id: freshAccount.id, at: Date.now() };
+      setAccounts((prev) => {
+        const exists = prev.some((a) => a.id === freshAccount.id);
+        const next = exists
+          ? prev.map((a) => (a.id === freshAccount.id ? { ...a, ...freshAccount } : a))
+          : [...prev, freshAccount];
+        try {
+          localStorage.setItem('sie_accounts', JSON.stringify(next));
+        } catch {}
+        return next;
+      });
+    }
     setCurrentUser(user);
     const isLoggingInPetugas = user.category === 'petugas' || (user.role && user.role.toUpperCase().includes('PETUGAS'));
     if (isLoggingInPetugas) {
@@ -326,6 +342,7 @@ export default function App() {
   const handleLogout = async () => {
     const userId = currentUser?.id;
     justSubmittedSessionRef.current = false;
+    verifiedLoginAccountRef.current = null;
     // Immediately clear current user state so application routes instantly to Login view
     setCurrentUser(null);
     try {
@@ -1025,10 +1042,10 @@ export default function App() {
 
   const handleUpdateAccount = async (updatedAcc: CommitteeAccount) => {
     setAccounts((prev) =>
-      prev.map((a) => (a.id === updatedAcc.id || a.name.toUpperCase().trim() === updatedAcc.name.toUpperCase().trim() ? updatedAcc : a))
+      prev.map((a) => (a.id === updatedAcc.id ? updatedAcc : a))
     );
 
-    if (currentUser && (currentUser.id === updatedAcc.id || currentUser.name.toUpperCase().trim() === updatedAcc.name.toUpperCase().trim())) {
+    if (currentUser && currentUser.id === updatedAcc.id) {
       const roleOpt = getRoleOptionById(updatedAcc.accountType || (updatedAcc.category === 'admin' ? 'panitia' : 'madrasah'));
       const updatedSession: UserSession = {
         ...currentUser,
@@ -1181,12 +1198,53 @@ export default function App() {
     if (!isAdminAccount(currentUser)) {
       if (justSubmittedSessionRef.current) return;
       const matchedAcc = findMatchingCommitteeAccount(mergedAccounts, currentUser);
-      if (matchedAcc && isAccountLoginBlocked(matchedAcc, nominations)) {
-        if (matchedAcc.loginLocked === undefined && !matchedAcc.loginUnlockedAt) {
-          void lockCommitteeAccountLoginInFirestore(matchedAcc).catch(() => {});
-        }
-        setBlockedLogoutAccount(matchedAcc);
-        void handleLogout();
+      if (!matchedAcc) return;
+
+      // Jangan langsung mengeluarkan akun yang baru saja lolos verifikasi Firestore saat login
+      const verified = verifiedLoginAccountRef.current;
+      if (verified && verified.id === matchedAcc.id && Date.now() - verified.at < 15000 && matchedAcc.loginLocked === false) {
+        return;
+      }
+
+      if (isAccountLoginBlocked(matchedAcc, nominations)) {
+        // Hindari logout palsu akibat cache localStorage basi: konfirmasi status terbaru langsung dari Firestore
+        if (checkingActiveLockRef.current) return;
+        checkingActiveLockRef.current = true;
+        let cancelled = false;
+        void (async () => {
+          try {
+            const latestRemote = await fetchLatestCommitteeAccountById(matchedAcc.id);
+            if (cancelled) return;
+            const authoritative: CommitteeAccount = latestRemote
+              ? { ...matchedAcc, ...latestRemote }
+              : matchedAcc;
+
+            if (latestRemote) {
+              setAccounts((prev) => {
+                const next = prev.map((a) => (a.id === authoritative.id ? authoritative : a));
+                try {
+                  localStorage.setItem('sie_accounts', JSON.stringify(next));
+                } catch {}
+                return next;
+              });
+            }
+
+            if (authoritative.loginLocked === false || !isAccountLoginBlocked(authoritative, nominations)) {
+              return;
+            }
+
+            if (authoritative.loginLocked === undefined && !authoritative.loginUnlockedAt) {
+              void lockCommitteeAccountLoginInFirestore(authoritative).catch(() => {});
+            }
+            setBlockedLogoutAccount(authoritative);
+            void handleLogout();
+          } finally {
+            checkingActiveLockRef.current = false;
+          }
+        })();
+        return () => {
+          cancelled = true;
+        };
       }
       return;
     }

@@ -75,17 +75,23 @@ export const AuditReportView: React.FC<AuditReportViewProps> = ({
       const accIdClean = (acc.idPersonalia || '').trim().toLowerCase();
       const accUsernameClean = (acc.username || '').trim().toLowerCase();
 
-      // Find nominations submitted by this account
+      // Find nominations submitted by this account (strict identity priority to prevent duplicate idPersonalia cross-matching)
       const submittedNoms = nominations.filter((nom) => {
         const nomPengusul = (nom.pengusulNama || nom.nominatorName || '').trim().toLowerCase();
-        const nomIdPers = ((nom as any).pengusulIdPersonalia || nom.idPps || '').trim().toLowerCase();
+        const nomIdPers = ((nom as any).pengusulIdPersonalia || '').trim().toLowerCase();
         const nomUsername = ((nom as any).pengusulUsername || '').trim().toLowerCase();
         const nomAccountId = ((nom as any).pengusulAccountId || '').trim();
 
+        if (nomAccountId) {
+          return nomAccountId === acc.id;
+        }
+        if (nomUsername) {
+          return Boolean(accUsernameClean && nomUsername === accUsernameClean);
+        }
+        if (nomIdPers) {
+          return Boolean(accIdClean && nomIdPers === accIdClean);
+        }
         return (
-          (nomAccountId && nomAccountId === acc.id) ||
-          (nomUsername && accUsernameClean && nomUsername === accUsernameClean) ||
-          (nomIdPers && accIdClean && nomIdPers === accIdClean) ||
           nomPengusul === accNameClean ||
           (accIdClean && nomPengusul.includes(accIdClean)) ||
           (accUsernameClean && nomPengusul.includes(accUsernameClean)) ||

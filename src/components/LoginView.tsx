@@ -35,7 +35,7 @@ import {
 } from '../services/committeeService';
 
 interface LoginViewProps {
-  onLoginSuccess: (user: UserSession) => void;
+  onLoginSuccess: (user: UserSession, freshAccount?: CommitteeAccount) => void;
   accounts?: CommitteeAccount[];
   initialBlockedAccount?: CommitteeAccount | null;
 }
@@ -89,16 +89,24 @@ export const LoginView: React.FC<LoginViewProps> = ({
       return;
     }
 
-    // 1. Cari akun terdaftar (mendukung Username, ID Personalia, Nama, atau ID Sistem)
-    const foundMember = memberList.find(
-      (m) =>
-        (m.username && m.username.toLowerCase().trim() === trimmedUser.toLowerCase()) ||
-        (m.idPersonalia && m.idPersonalia.toLowerCase().trim() === trimmedUser.toLowerCase()) ||
-        m.name.toLowerCase().trim() === trimmedUser.toLowerCase() ||
-        m.id.toLowerCase().trim() === trimmedUser.toLowerCase()
-    );
+    // 1. Cari akun terdaftar dengan prioritas ketat: ID Sistem -> Username -> ID Personalia -> Nama
+    //    (mendukung akun yang berbagi ID Personalia sama dengan mencocokkan password masing-masing)
+    const userLower = trimmedUser.toLowerCase();
+    const byId = memberList.filter((m) => m.id.toLowerCase().trim() === userLower);
+    const byUsername = memberList.filter((m) => m.username && m.username.toLowerCase().trim() === userLower);
+    const byIdPers = memberList.filter((m) => m.idPersonalia && m.idPersonalia.toLowerCase().trim() === userLower);
+    const byName = memberList.filter((m) => m.name.toLowerCase().trim() === userLower);
 
-    if (!foundMember) {
+    const candidates: CommitteeAccount[] =
+      byId.length > 0
+        ? byId
+        : byUsername.length > 0
+        ? byUsername
+        : byIdPers.length > 0
+        ? byIdPers
+        : byName;
+
+    if (candidates.length === 0) {
       setErrorMsg('Username / ID Personalia dan password Anda salah, mohon diperhatikan lagi cara tulisnya.');
       return;
     }
@@ -106,21 +114,26 @@ export const LoginView: React.FC<LoginViewProps> = ({
     setIsVerifying(true);
     try {
       // Ambil status akun terbaru dari Firestore agar kunci / buka izin lintas perangkat langsung berlaku
-      const latestRemote = await fetchLatestCommitteeAccountById(foundMember.id);
-      const effectiveMember: CommitteeAccount = latestRemote
-        ? { ...foundMember, ...latestRemote }
-        : foundMember;
-
-      const registeredPin = (effectiveMember.defaultPin || '12345678').trim();
+      let effectiveMember: CommitteeAccount | null = null;
+      for (const candidate of candidates) {
+        const latestRemote = await fetchLatestCommitteeAccountById(candidate.id);
+        const merged: CommitteeAccount = latestRemote ? { ...candidate, ...latestRemote } : candidate;
+        const registeredPin = (merged.defaultPin || '12345678').trim();
+        if (trimmedPass === registeredPin) {
+          effectiveMember = merged;
+          break;
+        }
+      }
 
       // Verifikasi password terlebih dahulu sebelum memeriksa status kunci akun (menjaga privasi akun)
-      if (trimmedPass !== registeredPin) {
+      if (!effectiveMember) {
         setErrorMsg('Username / ID Personalia dan password Anda salah, mohon diperhatikan lagi cara tulisnya.');
         return;
       }
 
       // 2. Terapkan ketentuan privasi satu kali pengisian untuk akun non-admin (Petugas)
-      if (!isAdminAccount(effectiveMember)) {
+      //    Jika admin sudah membuka izin (loginLocked === false), langsung izinkan masuk.
+      if (!isAdminAccount(effectiveMember) && effectiveMember.loginLocked !== false) {
         let isBlocked = isAccountLoginBlocked(effectiveMember);
 
         // Jika status lock belum pernah tercatat secara eksplisit & belum dibuka admin, cek riwayat usulan
@@ -158,7 +171,7 @@ export const LoginView: React.FC<LoginViewProps> = ({
         loginTime: new Date().toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' }),
       };
 
-      onLoginSuccess(session);
+      onLoginSuccess(session, effectiveMember);
     } finally {
       setIsVerifying(false);
     }

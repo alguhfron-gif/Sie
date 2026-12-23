@@ -35,9 +35,16 @@ export function doesNominationBelongToAccount(nom: Nomination, acc: CommitteeAcc
   const nomPengusul = (nom.pengusulNama || '').trim().toLowerCase();
   const nomNominator = (nom.nominatorName || '').trim().toLowerCase();
 
-  if (accId && nomAccountId && nomAccountId === accId) return true;
-  if (accUsername && nomUsername && nomUsername === accUsername) return true;
-  if (accIdPers && nomIdPers && nomIdPers === accIdPers) return true;
+  // Strict identity priority so duplicate idPersonalia across distinct officers never cross-match
+  if (nomAccountId) {
+    return Boolean(accId && nomAccountId === accId);
+  }
+  if (nomUsername) {
+    return Boolean(accUsername && nomUsername === accUsername);
+  }
+  if (nomIdPers) {
+    return Boolean(accIdPers && nomIdPers === accIdPers);
+  }
   if (accName && nomPengusul && nomPengusul === accName) return true;
   if (accName && nomNominator && nomNominator === accName) return true;
 
@@ -75,15 +82,40 @@ export function findMatchingCommitteeAccount(
 ): CommitteeAccount | undefined {
   if (!session || !accounts || accounts.length === 0) return undefined;
 
-  return accounts.find(
-    (a) =>
-      a.id === session.id ||
-      (Boolean(a.idPersonalia) &&
-        Boolean(session.idPersonalia) &&
-        a.idPersonalia!.trim().toUpperCase() === session.idPersonalia!.trim().toUpperCase()) ||
-      (Boolean(a.username) &&
-        Boolean(session.username) &&
-        a.username!.trim().toLowerCase() === session.username!.trim().toLowerCase()) ||
-      a.name.trim().toUpperCase() === session.name.trim().toUpperCase()
-  );
+  const sessionId = (session.id || '').trim();
+  if (sessionId) {
+    const byId = accounts.find((a) => a.id === sessionId);
+    if (byId) return byId;
+  }
+
+  const sessionUsername = (session.username || '').trim().toLowerCase();
+  if (sessionUsername) {
+    const byUsername = accounts.find(
+      (a) => Boolean(a.username) && a.username!.trim().toLowerCase() === sessionUsername
+    );
+    if (byUsername) return byUsername;
+  }
+
+  const sessionIdPers = (session.idPersonalia || '').trim().toUpperCase();
+  if (sessionIdPers) {
+    const byIdPers = accounts.filter(
+      (a) => Boolean(a.idPersonalia) && a.idPersonalia!.trim().toUpperCase() === sessionIdPers
+    );
+    if (byIdPers.length === 1) return byIdPers[0];
+    if (byIdPers.length > 1) {
+      const sessionNameUpper = (session.name || '').trim().toUpperCase();
+      const exactNameAmongDup = sessionNameUpper
+        ? byIdPers.find((a) => a.name.trim().toUpperCase() === sessionNameUpper)
+        : undefined;
+      if (exactNameAmongDup) return exactNameAmongDup;
+    }
+  }
+
+  const sessionName = (session.name || '').trim().toUpperCase();
+  if (sessionName) {
+    const byName = accounts.find((a) => a.name.trim().toUpperCase() === sessionName);
+    if (byName) return byName;
+  }
+
+  return undefined;
 }
