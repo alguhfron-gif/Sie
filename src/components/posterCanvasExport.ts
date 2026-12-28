@@ -329,7 +329,7 @@ export async function exportDailyElegantPosterPng(
   const dayStr = isOverdue ? `+${displayDays}` : String(displayDays);
   const numSize = dayStr.length >= 3 ? 280 : 360;
   ctx.fillStyle = numeralColor;
-  ctx.font = `700 ${numSize}px "Playfair Display", Georgia, serif`;
+  ctx.font = `800 ${numSize}px "Sora", sans-serif`;
   ctx.textBaseline = 'middle';
   ctx.fillText(dayStr, W / 2, 705);
   ctx.textBaseline = 'alphabetic';
@@ -362,7 +362,7 @@ export async function exportDailyElegantPosterPng(
     : 'Hari Lagi Menuju';
 
   ctx.fillStyle = theme.canvas.textSecondary;
-  ctx.font = '700 44px "Playfair Display", Georgia, serif';
+  ctx.font = '700 42px "Sora", sans-serif';
   ctx.fillText(unitLabel, W / 2, 1004);
 
   // Agenda title & quiet unboxed metadata

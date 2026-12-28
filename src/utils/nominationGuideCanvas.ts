@@ -91,7 +91,7 @@ export const WHATSAPP_GUIDE_TEXT = `*PETUNJUK PENGISIAN NOMINASI KHIDMAH (ALUMNI
 6. *Selesai:* Muncul pemberitahuan usulan Anda berhasil dikirim serta diterima resmi oleh Panitia dan terkunci permanen.`;
 
 const FONT_FAMILY = "'Sora', 'Noto Sans', 'DejaVu Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif";
-const MONO_FAMILY = "'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace";
+const MONO_FAMILY = FONT_FAMILY;
 
 function drawRoundedRect(
   ctx: CanvasRenderingContext2D,

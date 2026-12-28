@@ -282,7 +282,7 @@ export const MiladCountdownPosterCard: React.FC<MiladCountdownPosterCardProps> =
 
           {activeItem ? (
             <div
-              className={`font-['Playfair_Display',Georgia,serif] font-bold leading-none tabular-nums tracking-tight ${
+              className={`font-sans font-extrabold leading-none tabular-nums tracking-tight ${
                 isOverdue ? theme.overdueNumeralClass : theme.numeralClass
               } ${dayText.length >= 3 ? 'text-[76px] sm:text-[84px]' : 'text-[96px] sm:text-[106px]'}`}
             >
@@ -306,7 +306,7 @@ export const MiladCountdownPosterCard: React.FC<MiladCountdownPosterCardProps> =
           </div>
 
           <h4
-            className={`font-['Playfair_Display',Georgia,serif] font-bold text-[20px] sm:text-[22px] leading-snug text-balance ${theme.sublabelClass}`}
+            className={`font-sans font-bold text-[19px] sm:text-[21px] leading-snug text-balance ${theme.sublabelClass}`}
           >
             {subHeadline}
           </h4>

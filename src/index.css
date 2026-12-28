@@ -1,5 +1,11 @@
 @import "tailwindcss";
 
+@theme {
+  --font-sans: 'Sora', system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-serif: 'Sora', system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-mono: 'Sora', system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+}
+
 @layer utilities {
   /* Hide scrollbars while allowing touch scrolling */
   .no-scrollbar::-webkit-scrollbar {
@@ -60,6 +66,10 @@ html, body {
   font-family: var(--body);
   color: var(--ink);
   letter-spacing: -0.01em;
+}
+
+button, input, select, textarea, optgroup {
+  font-family: var(--body);
 }
 
 /* Milad Sidogiri Clean Button Styles */

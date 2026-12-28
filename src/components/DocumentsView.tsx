@@ -244,7 +244,7 @@ export const exportOfficialDocToWord = (
   mengetahui: string = 'Mas d.Nawawy Sadoellah'
 ) => {
   const contentHtml = `
-    <div style="font-family: 'Times New Roman', serif; margin: 25px; color: #000;">
+    <div style="font-family: 'Sora', sans-serif; margin: 25px; color: #000;">
       <div style="border-bottom: 3px double #005a2b; padding-bottom: 10px; margin-bottom: 15px; text-align: center;">
         <h2 style="color: #005a2b; margin: 0; font-size: 14pt; font-weight: bold; text-transform: uppercase;">Milad Pondok Pesantren Sidogiri Ke-290 Tahun</h2>
         <h3 style="color: #005a2b; margin: 2px 0; font-size: 13pt; font-weight: bold;">& Ikhtibar Madrasah Miftahul Ulum Ke 91 Tahun</h3>
@@ -340,7 +340,7 @@ export const exportRegulationsToWord = (regulations: RegulationRule[]) => {
     .join('');
 
   const contentHtml = `
-    <div style="font-family: 'Times New Roman', serif; margin: 25px; color: #000;">
+    <div style="font-family: 'Sora', sans-serif; margin: 25px; color: #000;">
       <div style="border-bottom: 3px double #005a2b; padding-bottom: 10px; margin-bottom: 20px; text-align: center;">
         <h2 style="color: #005a2b; margin: 0; font-size: 16pt; font-weight: bold; text-transform: uppercase;">Milad Pondok Pesantren Sidogiri Ke-290 Tahun</h2>
         <h3 style="color: #005a2b; margin: 3px 0 0 0; font-size: 13pt; font-weight: bold;">& Ikhtibar Madrasah Miftahul Ulum Ke 91 Tahun</h3>

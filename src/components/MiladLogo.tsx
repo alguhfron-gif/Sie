@@ -112,7 +112,7 @@ export const MiladLogo: React.FC<MiladLogoProps> = ({
           fontSize="36"
           fontWeight="900"
           letterSpacing="4"
-          fontFamily="serif"
+          fontFamily="'Sora', sans-serif"
         >
           MILAD SIDOGIRI
         </text>
@@ -189,7 +189,7 @@ export const MiladLogo: React.FC<MiladLogoProps> = ({
           fontSize="18"
           fontWeight="900"
           letterSpacing="2"
-          fontFamily="serif"
+          fontFamily="'Sora', sans-serif"
         >
           MILAD
         </text>
@@ -339,7 +339,7 @@ export const MiladLogo: React.FC<MiladLogoProps> = ({
           fontSize="17"
           fontWeight="900"
           letterSpacing="2.5"
-          fontFamily="system-ui, -apple-system, sans-serif"
+          fontFamily="'Sora', sans-serif"
           filter="url(#miladGlow)"
         >
           MILAD
@@ -352,7 +352,7 @@ export const MiladLogo: React.FC<MiladLogoProps> = ({
           fontSize="13"
           fontWeight="800"
           letterSpacing="2"
-          fontFamily="system-ui, -apple-system, sans-serif"
+          fontFamily="'Sora', sans-serif"
         >
           SIDOGIRI
         </text>
