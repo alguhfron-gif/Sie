@@ -1560,25 +1560,18 @@ export default function App() {
       </div>
 
       {/* Official Milad Sidogiri Footer */}
-      <footer className="mt-auto border-t border-[rgba(36,33,28,0.12)] bg-white/70 py-5 px-4 sm:px-8 text-xs text-[#7c7b77] pb-24 md:pb-6">
-        <div className="max-w-7xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-2.5">
-          <div className="flex items-center space-x-2 text-center sm:text-left">
-            <span className="font-bold text-[#24211c]">Panitia Milad Pondok Pesantren Sidogiri</span>
-            <span>•</span>
+      <footer className="mt-auto border-t border-[rgba(36,33,28,0.07)] bg-white/55 py-4 px-4 sm:px-8 text-[11.5px] text-[#7c7b77] pb-24 md:pb-5">
+        <div className="max-w-7xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-2">
+          <div className="flex flex-wrap items-center justify-center sm:justify-start gap-x-2 gap-y-0.5 text-center sm:text-left">
+            <span className="font-semibold text-[#24211c]">Panitia Milad Pondok Pesantren Sidogiri</span>
+            <span aria-hidden="true">·</span>
             <span>Ikhtibar Madrasah Miftahul Ulum</span>
           </div>
-          <div className="text-[11px] text-[#8a7c4c] font-bold">
-            Sie Penganugerahan | 1158 — 1448 H
+          <div className="text-[11px] text-[#8a7c4c] font-semibold">
+            Sie Penganugerahan · 1158–1448 H
           </div>
         </div>
       </footer>
-
-      {/* Signature Milad Sidogiri Bottom Decorative Bar */}
-      <div aria-hidden="true" className="grid grid-cols-[8%_1fr_26%] h-2 w-full shrink-0 print:hidden">
-        <span className="bg-[#7c7b77]"></span>
-        <span className="bg-[#e5e2da]"></span>
-        <span className="bg-[#8a7c4c]"></span>
-      </div>
 
       {/* Mobile Bottom Navigation Bar */}
       <BottomNav

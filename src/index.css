@@ -148,7 +148,7 @@ button, input, select, textarea, optgroup {
    LIVING INTERFACE SYSTEM (Animasi Hidup & Halus Saat Disentuh Kursor)
    ============================================================ */
 
-/* 1. Base transition curves on all interactive surfaces */
+/* 1. Base transition curves on intentional card surfaces */
 .sidogiri-card,
 .admin-box,
 .small-box,
@@ -156,92 +156,42 @@ button, input, select, textarea, optgroup {
 .live-card,
 .live-hover,
 .card-living {
-  transition: transform 0.36s cubic-bezier(0.16, 1, 0.3, 1),
-              box-shadow 0.36s cubic-bezier(0.16, 1, 0.3, 1),
-              border-color 0.28s cubic-bezier(0.16, 1, 0.3, 1),
-              background-color 0.28s ease;
-  will-change: transform, box-shadow;
+  transition: transform 0.24s cubic-bezier(0.16, 1, 0.3, 1),
+              box-shadow 0.24s cubic-bezier(0.16, 1, 0.3, 1),
+              border-color 0.2s ease,
+              background-color 0.2s ease;
 }
 
 @media (hover: hover) and (pointer: fine) {
-  /* Subtle organic floating elevation when cursor touches card */
   .sidogiri-card:hover,
   .admin-box:hover,
   .small-box:hover,
-  .live-col:hover,
   .live-card:hover,
-  .live-hover:hover,
   .card-living:hover {
-    transform: translateY(-3.5px);
-    box-shadow: 0 16px 32px -8px rgba(36, 33, 28, 0.09), 
-                0 4px 14px -2px rgba(138, 124, 76, 0.12);
-    border-color: rgba(138, 124, 76, 0.42);
-  }
-
-  /* Grid child columns (Stat cards, 3 pillars, etc.) */
-  .grid > div:not(.pointer-events-none):not(.no-live) {
-    transition: transform 0.34s cubic-bezier(0.16, 1, 0.3, 1),
-                box-shadow 0.34s cubic-bezier(0.16, 1, 0.3, 1),
-                border-color 0.28s cubic-bezier(0.16, 1, 0.3, 1),
-                background-color 0.28s ease;
-  }
-  .grid > div:not(.pointer-events-none):not(.no-live):hover {
-    transform: translateY(-3px);
-    box-shadow: 0 12px 24px -6px rgba(36, 33, 28, 0.08), 
-                0 3px 10px -2px rgba(138, 124, 76, 0.1);
-  }
-
-  /* Internal Icon Gentle Kinetic Reaction when parent column/card is touched */
-  .grid > div:hover svg:not(.no-live-icon),
-  .live-card:hover svg:not(.no-live-icon),
-  .live-col:hover svg:not(.no-live-icon),
-  .card-living:hover svg:not(.no-live-icon),
-  button:hover svg:not(.no-live-icon) {
-    transform: scale(1.1) rotate(3deg);
-    transition: transform 0.28s cubic-bezier(0.34, 1.56, 0.64, 1);
-  }
-
-  /* Horizontal Category Tabs & Buttons */
-  button[class*="shrink-0"]:hover {
     transform: translateY(-2px);
+    box-shadow: 0 14px 30px -12px rgba(36, 33, 28, 0.1),
+                0 2px 8px -2px rgba(138, 124, 76, 0.08);
+    border-color: rgba(138, 124, 76, 0.28);
   }
 
-  /* Table Rows Lively Subtle Slide */
+  /* Gentle table row highlight without jerky horizontal sliding */
   table tbody tr {
-    transition: transform 0.22s cubic-bezier(0.16, 1, 0.3, 1),
-                background-color 0.2s ease,
-                box-shadow 0.22s ease;
+    transition: background-color 0.18s ease;
   }
   table tbody tr:hover {
-    transform: translateX(4px);
-    background-color: rgba(237, 233, 223, 0.55);
+    background-color: rgba(242, 238, 227, 0.55);
   }
 
-  /* List items inside pillars & informative cards */
-  ul > li {
-    transition: transform 0.24s cubic-bezier(0.16, 1, 0.3, 1),
-                box-shadow 0.24s cubic-bezier(0.16, 1, 0.3, 1),
-                border-color 0.2s ease,
-                background-color 0.2s ease;
-  }
-  ul > li:hover {
-    transform: translateX(4px) translateY(-1px);
-    border-color: rgba(138, 124, 76, 0.48) !important;
-    box-shadow: 0 4px 12px -2px rgba(138, 124, 76, 0.12);
-  }
-
-  /* Buttons subtle spring physics */
+  /* Subtle tactile button response */
   button {
-    transition: transform 0.22s cubic-bezier(0.16, 1, 0.3, 1),
-                box-shadow 0.22s cubic-bezier(0.16, 1, 0.3, 1),
-                background-color 0.2s ease,
-                border-color 0.2s ease;
-  }
-  button:hover:not(:disabled) {
-    transform: translateY(-1.5px);
+    transition: transform 0.16s cubic-bezier(0.16, 1, 0.3, 1),
+                box-shadow 0.18s ease,
+                background-color 0.18s ease,
+                border-color 0.18s ease,
+                color 0.18s ease;
   }
   button:active:not(:disabled) {
-    transform: scale(0.975);
+    transform: scale(0.98);
   }
 }
 

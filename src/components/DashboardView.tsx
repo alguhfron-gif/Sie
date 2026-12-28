@@ -262,7 +262,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   ];
 
   return (
-    <div className="space-y-5 pb-10">
+    <div className="max-w-7xl mx-auto space-y-6 pb-10">
       {/* 1. Curved Rounded-Bottom Greeting Hero Banner (existing olive-gold palette) */}
       <section className="relative -mx-3 -mt-3 sm:mx-0 sm:mt-0 rounded-b-[32px] sm:rounded-[30px] overflow-hidden bg-[linear-gradient(135deg,#9b8d5b_0%,#8a7c4c_46%,#675c37_100%)] text-white px-4 pt-4 pb-11 sm:px-7 sm:pt-5 sm:pb-12 shadow-[0_14px_32px_-12px_rgba(103,92,55,0.45)]">
         {/* Decorative Translucent Concentric Rings (shape matched to reference) */}
@@ -393,12 +393,12 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
             </button>
           </div>
 
-          <div className="bg-white border border-[rgba(36,33,28,0.08)] rounded-[28px] p-4 sm:p-5 shadow-[0_10px_28px_-12px_rgba(36,33,28,0.09)] divide-y divide-[rgba(36,33,28,0.07)]">
+          <div className="bg-white border border-[rgba(36,33,28,0.07)] rounded-[28px] p-2 sm:p-3 shadow-[0_8px_24px_-14px_rgba(36,33,28,0.1)] divide-y divide-[rgba(36,33,28,0.06)]">
             {/* Row 1: Nominasi & Pemenang */}
             <button
               type="button"
               onClick={() => setActiveTab('nominasi')}
-              className="w-full flex items-center gap-3.5 sm:gap-4 pb-4 text-left group cursor-pointer"
+              className="w-full flex items-center gap-3.5 sm:gap-4 p-3 sm:p-3.5 rounded-2xl hover:bg-[#faf8f3] transition-colors text-left group cursor-pointer"
             >
               <div className="relative w-12 h-12 sm:w-14 sm:h-14 rounded-2xl bg-[linear-gradient(155deg,#a39460_0%,#8a7c4c_50%,#675c37_100%)] text-white flex items-center justify-center shrink-0 shadow-[0_6px_14px_-4px_rgba(138,124,76,0.45)] overflow-hidden">
                 <span
@@ -435,7 +435,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
             <button
               type="button"
               onClick={() => setActiveTab('koordinasi')}
-              className="w-full flex items-center gap-3.5 sm:gap-4 py-4 text-left group cursor-pointer"
+              className="w-full flex items-center gap-3.5 sm:gap-4 p-3 sm:p-3.5 rounded-2xl hover:bg-[#faf8f3] transition-colors text-left group cursor-pointer"
             >
               <div className="relative w-12 h-12 sm:w-14 sm:h-14 rounded-2xl bg-[linear-gradient(155deg,#474138_0%,#2d2923_50%,#1d1b17_100%)] text-white flex items-center justify-center shrink-0 shadow-[0_6px_14px_-4px_rgba(36,33,28,0.4)] overflow-hidden">
                 <span
@@ -472,7 +472,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
             <button
               type="button"
               onClick={() => setActiveTab('keuangan')}
-              className="w-full flex items-center gap-3.5 sm:gap-4 pt-4 text-left group cursor-pointer"
+              className="w-full flex items-center gap-3.5 sm:gap-4 p-3 sm:p-3.5 rounded-2xl hover:bg-[#faf8f3] transition-colors text-left group cursor-pointer"
             >
               <div className="relative w-12 h-12 sm:w-14 sm:h-14 rounded-2xl bg-[linear-gradient(155deg,#769182_0%,#5d7568_50%,#485c52_100%)] text-white flex items-center justify-center shrink-0 shadow-[0_6px_14px_-4px_rgba(93,117,104,0.42)] overflow-hidden">
                 <span
@@ -727,11 +727,11 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
 
         {/* Column 2: Grafik Keuangan */}
         <div className="space-y-4">
-          {!isPetugas && chartData.length > 0 && (
-            <div className="bg-white border border-[rgba(36,33,28,0.08)] rounded-[28px] p-5 shadow-[0_10px_28px_-12px_rgba(36,33,28,0.08)]">
+          {!isPetugas && (
+            <div className="bg-white border border-[rgba(36,33,28,0.07)] rounded-[28px] p-5 shadow-[0_8px_24px_-14px_rgba(36,33,28,0.09)] h-full flex flex-col">
               <div className="flex items-center justify-between pb-3 mb-2 border-b border-[rgba(36,33,28,0.07)]">
                 <div>
-                  <h3 className="font-extrabold text-sm text-[#24211c]">
+                  <h3 className="font-bold text-sm text-[#24211c]">
                     Grafik Pengeluaran per Kategori
                   </h3>
                   <p className="text-[11px] text-[#7c7b77]">
@@ -741,49 +741,70 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                 <button
                   type="button"
                   onClick={() => setActiveTab('keuangan')}
-                  className="text-xs font-bold text-[#8a7c4c] hover:underline flex items-center gap-1 cursor-pointer"
+                  className="text-xs font-semibold text-[#8a7c4c] hover:underline flex items-center gap-1 cursor-pointer shrink-0"
                 >
                   <span>Buku Kas</span>
                   <ArrowRight className="w-3.5 h-3.5" />
                 </button>
               </div>
 
-              <div className="h-52 w-full pt-2">
-                <ResponsiveContainer width="100%" height="100%">
-                  <BarChart
-                    data={chartData}
-                    margin={{ top: 5, right: 10, left: -25, bottom: 20 }}
+              {chartData.length > 0 ? (
+                <div className="h-56 w-full pt-2 flex-1">
+                  <ResponsiveContainer width="100%" height="100%">
+                    <BarChart
+                      data={chartData}
+                      margin={{ top: 5, right: 10, left: -25, bottom: 20 }}
+                    >
+                      <XAxis
+                        dataKey="name"
+                        tick={{ fontSize: 10, fill: '#7c7b77' }}
+                        interval={0}
+                        angle={-10}
+                        textAnchor="end"
+                      />
+                      <YAxis
+                        tick={{ fontSize: 10, fill: '#7c7b77' }}
+                        tickFormatter={(v) => `${v / 1000}k`}
+                      />
+                      <Tooltip
+                        formatter={(val: number) => [formatIDR(val), 'Biaya']}
+                        contentStyle={{
+                          backgroundColor: '#ffffff',
+                          borderRadius: '14px',
+                          border: '1px solid rgba(36,33,28,0.12)',
+                          color: '#24211c',
+                          fontSize: '11px',
+                          padding: '8px 12px',
+                        }}
+                      />
+                      <Bar dataKey="total" radius={[8, 8, 0, 0]}>
+                        {chartData.map((_, index) => (
+                          <Cell key={`cell-${index}`} fill={COLORS[index % COLORS.length]} />
+                        ))}
+                      </Bar>
+                    </BarChart>
+                  </ResponsiveContainer>
+                </div>
+              ) : (
+                <div className="flex-1 flex flex-col items-center justify-center text-center py-8 px-4 gap-2">
+                  <div className="w-12 h-12 rounded-2xl bg-[#f7f6f2] text-[#8a7c4c] flex items-center justify-center">
+                    <BarChart3 className="w-6 h-6" />
+                  </div>
+                  <p className="text-xs font-semibold text-[#24211c]">
+                    Belum ada transaksi pengeluaran
+                  </p>
+                  <p className="text-[11px] text-[#7c7b77] max-w-[260px]">
+                    Catat pengeluaran di menu Keuangan untuk melihat grafik distribusi biaya.
+                  </p>
+                  <button
+                    type="button"
+                    onClick={onOpenAddTransaction}
+                    className="mt-1 px-4 py-2 rounded-full bg-[#f2eee3] hover:bg-[#e5dfd0] text-[#675c37] text-xs font-semibold transition-colors cursor-pointer"
                   >
-                    <XAxis
-                      dataKey="name"
-                      tick={{ fontSize: 9, fill: '#7c7b77' }}
-                      interval={0}
-                      angle={-10}
-                      textAnchor="end"
-                    />
-                    <YAxis
-                      tick={{ fontSize: 9, fill: '#7c7b77' }}
-                      tickFormatter={(v) => `${v / 1000}k`}
-                    />
-                    <Tooltip
-                      formatter={(val: number) => [formatIDR(val), 'Biaya']}
-                      contentStyle={{
-                        backgroundColor: '#ffffff',
-                        borderRadius: '14px',
-                        border: '1px solid rgba(36,33,28,0.12)',
-                        color: '#24211c',
-                        fontSize: '11px',
-                        padding: '8px 12px',
-                      }}
-                    />
-                    <Bar dataKey="total" radius={[8, 8, 0, 0]}>
-                      {chartData.map((_, index) => (
-                        <Cell key={`cell-${index}`} fill={COLORS[index % COLORS.length]} />
-                      ))}
-                    </Bar>
-                  </BarChart>
-                </ResponsiveContainer>
-              </div>
+                    Catat Transaksi
+                  </button>
+                </div>
+              )}
             </div>
           )}
         </div>
