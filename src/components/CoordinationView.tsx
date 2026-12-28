@@ -1,14 +1,23 @@
 import React, { useState } from 'react';
-import { Users, CheckCircle2, Clock, Plus, PackageCheck, AlertCircle, Edit2, Trash2, ShieldCheck, UserCheck, FileText, Code, Box, Image, ChevronRight, FileSpreadsheet } from 'lucide-react';
-import { CommitteeTask, InventoryItem, RundownItem, TaskStatus, UserSession } from '../types';
+import { Users, CheckCircle2, Clock, Plus, PackageCheck, AlertCircle, Edit2, Trash2, ShieldCheck, UserCheck, FileText, Code, Box, Image, ChevronRight, FileSpreadsheet, Timer } from 'lucide-react';
+import { CommitteeTask, InventoryItem, RundownItem, TaskStatus, UserSession, AgendaDeadline } from '../types';
 import { exportToCSV } from '../services/webhookService';
 import { ContentHeader } from './ContentHeader';
 import { CollapsibleSection } from './CollapsibleSection';
+import { AgendaCountdownPanel } from './AgendaCountdownPanel';
+import { MiladCountdownPosterCard } from './MiladCountdownPosterCard';
+import { computeCountdown } from '../utils/agendaCountdown';
 
 interface CoordinationViewProps {
   tasks: CommitteeTask[];
   inventory: InventoryItem[];
   rundown: RundownItem[];
+  agendaDeadlines?: AgendaDeadline[];
+  onAddAgendaDeadline?: (item: Omit<AgendaDeadline, 'id' | 'updatedAt'>) => Promise<void> | void;
+  onUpdateAgendaDeadline?: (item: AgendaDeadline) => Promise<void> | void;
+  onDeleteAgendaDeadline?: (id: string) => Promise<void> | void;
+  initialSubTab?: 'structure' | 'tasks' | 'inventory' | 'rundown' | 'deadline';
+  onClearInitialSubTab?: () => void;
   onAddTask: (task: Omit<CommitteeTask, 'id'>) => void;
   onUpdateTaskStatus: (id: string, status: TaskStatus) => void;
   onDeleteTask: (id: string) => void;
@@ -140,6 +149,12 @@ export const CoordinationView: React.FC<CoordinationViewProps> = ({
   tasks,
   inventory,
   rundown,
+  agendaDeadlines = [],
+  onAddAgendaDeadline,
+  onUpdateAgendaDeadline,
+  onDeleteAgendaDeadline,
+  initialSubTab,
+  onClearInitialSubTab,
   onAddTask,
   onUpdateTaskStatus,
   onDeleteTask,
@@ -149,9 +164,20 @@ export const CoordinationView: React.FC<CoordinationViewProps> = ({
   const isPetugas = currentUser?.category === 'petugas' || (currentUser?.role ? currentUser.role.toUpperCase().includes('PETUGAS') : false);
   const isAdmin = !isPetugas;
 
-  const [subTab, setSubTab] = useState<'structure' | 'tasks' | 'inventory' | 'rundown'>('structure');
+  const [subTab, setSubTab] = useState<'structure' | 'tasks' | 'inventory' | 'rundown' | 'deadline'>(initialSubTab || 'structure');
+  const [selectedAgendaId, setSelectedAgendaId] = useState<string | null>(null);
+  const [agendaAddTrigger, setAgendaAddTrigger] = useState(0);
   const [isTaskModalOpen, setIsTaskModalOpen] = useState(false);
   const [isInvModalOpen, setIsInvModalOpen] = useState(false);
+
+  React.useEffect(() => {
+    if (initialSubTab) {
+      setSubTab(initialSubTab);
+      if (onClearInitialSubTab) onClearInitialSubTab();
+    }
+  }, [initialSubTab, onClearInitialSubTab]);
+
+  const activeDeadlineCount = agendaDeadlines.filter((d) => !d.isCompleted).length;
 
   // New Task State
   const [taskTitle, setTaskTitle] = useState('');
@@ -284,11 +310,31 @@ export const CoordinationView: React.FC<CoordinationViewProps> = ({
             </button>
             <button
               onClick={() => setSubTab('rundown')}
-              className={`px-3 py-1.5 rounded-lg transition cursor-pointer ${
+              className={`px-3 py-1.5 rounded-lg transition cursor-pointer whitespace-nowrap ${
                 subTab === 'rundown' ? 'bg-[#8a7c4c] text-white shadow-2xs font-bold' : 'text-[#7c7b77] hover:text-[#24211c]'
               }`}
             >
               Rundown Acara
+            </button>
+            <button
+              onClick={() => setSubTab('deadline')}
+              className={`px-3 py-1.5 rounded-lg transition cursor-pointer whitespace-nowrap inline-flex items-center gap-1.5 ${
+                subTab === 'deadline' ? 'bg-[#8a7c4c] text-white shadow-2xs font-bold' : 'text-[#7c7b77] hover:text-[#24211c]'
+              }`}
+            >
+              <Timer className="w-3.5 h-3.5" />
+              <span>Countdown Deadline</span>
+              {activeDeadlineCount > 0 && (
+                <span
+                  className={`text-[10px] font-black px-1.5 py-0.2 rounded-full ${
+                    subTab === 'deadline'
+                      ? 'bg-white/25 text-white'
+                      : 'bg-[#f2eee3] text-[#675c37] border border-[#c3b68b]/50'
+                  }`}
+                >
+                  {activeDeadlineCount}
+                </span>
+              )}
             </button>
           </div>
         </div>
@@ -452,9 +498,27 @@ export const CoordinationView: React.FC<CoordinationViewProps> = ({
                             </span>
                           </div>
 
-                          <div className="flex items-center justify-between text-[11px] text-slate-500 pt-1">
+                          <div className="flex flex-wrap items-center justify-between gap-1.5 text-[11px] text-slate-500 pt-1">
                             <span>PIC: <strong className="text-slate-800">{t.assignee}</strong></span>
-                            <span>Tenggat: {t.dueDate}</span>
+                            <div className="flex items-center gap-1.5">
+                              <span>Tenggat: {t.dueDate}</span>
+                              {t.dueDate && t.status !== 'Selesai' && (() => {
+                                const cd = computeCountdown(t.dueDate, '23:59', Date.now(), false);
+                                const badgeClass =
+                                  cd.urgency === 'overdue'
+                                    ? 'bg-rose-50 text-rose-700 border-rose-200'
+                                    : cd.urgency === 'critical'
+                                    ? 'bg-rose-100 text-rose-800 border-rose-300'
+                                    : cd.urgency === 'soon'
+                                    ? 'bg-amber-50 text-amber-800 border-amber-200'
+                                    : 'bg-[#f2eee3] text-[#675c37] border-[#c3b68b]/50';
+                                return (
+                                  <span className={`text-[9.5px] font-mono font-extrabold px-1.5 py-0.5 rounded border tabular-nums ${badgeClass}`}>
+                                    {cd.shortLabel}
+                                  </span>
+                                );
+                              })()}
+                            </div>
                           </div>
 
                           {/* Status Quick Switcher */}
@@ -591,6 +655,30 @@ export const CoordinationView: React.FC<CoordinationViewProps> = ({
         </CollapsibleSection>
       )}
 
+      {/* SubTab 4: Countdown Deadline Agenda & Poster Harian */}
+      {subTab === 'deadline' && (
+        <div className="grid grid-cols-1 xl:grid-cols-[340px_1fr] gap-4 items-start">
+          <MiladCountdownPosterCard
+            items={agendaDeadlines}
+            selectedId={selectedAgendaId}
+            onSelectId={setSelectedAgendaId}
+            isAdmin={isAdmin}
+            onAddNew={() => setAgendaAddTrigger((c) => c + 1)}
+          />
+          <AgendaCountdownPanel
+            items={agendaDeadlines}
+            tasks={tasks}
+            isAdmin={isAdmin}
+            selectedId={selectedAgendaId}
+            onSelectId={setSelectedAgendaId}
+            externalAddTrigger={agendaAddTrigger}
+            onAdd={onAddAgendaDeadline || (() => {})}
+            onUpdate={onUpdateAgendaDeadline || (() => {})}
+            onDelete={onDeleteAgendaDeadline || (() => {})}
+          />
+        </div>
+      )}
+
       {/* Modal Add Task */}
       {isTaskModalOpen && (
         <div className="fixed inset-0 z-50 bg-slate-900/40 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4 overflow-y-auto">
@@ -636,6 +724,16 @@ export const CoordinationView: React.FC<CoordinationViewProps> = ({
                     <option value="Tinggi">Tinggi</option>
                   </select>
                 </div>
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-slate-700 mb-1">Tenggat Waktu (Deadline)</label>
+                <input
+                  type="date"
+                  value={dueDate}
+                  onChange={(e) => setDueDate(e.target.value)}
+                  className="w-full px-3.5 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-900 focus:ring-2 focus:ring-emerald-500/50 focus:outline-none"
+                />
               </div>
 
               <div className="pt-3 border-t border-slate-200 flex justify-end space-x-2">

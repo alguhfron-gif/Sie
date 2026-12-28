@@ -58,6 +58,23 @@
         "dueDate": { "type": "string" }
       }
     },
+    "AgendaDeadline": {
+      "title": "Agenda Deadline",
+      "description": "Upcoming agenda item with target date/time for countdown reminders",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "title": { "type": "string" },
+        "targetDate": { "type": "string" },
+        "targetTime": { "type": "string" },
+        "category": { "type": "string" },
+        "pic": { "type": "string" },
+        "description": { "type": "string" },
+        "isCompleted": { "type": "boolean" },
+        "updatedAt": { "type": "string" }
+      },
+      "required": ["id", "title", "targetDate"]
+    },
     "InventoryItem": {
       "title": "Inventory Item",
       "description": "Equipment or supply inventory item",

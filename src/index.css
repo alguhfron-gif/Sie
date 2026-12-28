@@ -118,19 +118,19 @@ html, body {
 /* Clean Sidogiri Card Style */
 .sidogiri-card {
   background-color: #ffffff;
-  border: 1px solid var(--line);
-  border-radius: 14px;
-  box-shadow: 0 2px 8px -2px rgba(36, 33, 28, 0.04);
+  border: 1px solid rgba(36, 33, 28, 0.08);
+  border-radius: 26px;
+  box-shadow: 0 10px 28px -12px rgba(36, 33, 28, 0.08);
 }
 
 /* Minimalist Admin Box for backwards compatibility */
 .admin-box {
   background: #ffffff;
-  border-radius: 12px;
-  border: 1px solid var(--line);
+  border-radius: 24px;
+  border: 1px solid rgba(36, 33, 28, 0.08);
   margin-bottom: 20px;
   width: 100%;
-  box-shadow: 0 1px 4px rgba(36, 33, 28, 0.04);
+  box-shadow: 0 8px 24px -12px rgba(36, 33, 28, 0.08);
   overflow: hidden;
 }
 

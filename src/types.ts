@@ -169,6 +169,18 @@ export interface RundownItem {
   notes?: string;
 }
 
+export interface AgendaDeadline {
+  id: string;
+  title: string;
+  targetDate: string; // YYYY-MM-DD
+  targetTime?: string; // HH:mm (optional, defaults to 23:59)
+  category?: 'Nominasi' | 'Rapat' | 'Verifikasi' | 'Acara' | 'Lainnya' | string;
+  pic?: string;
+  description?: string;
+  isCompleted?: boolean;
+  updatedAt?: string;
+}
+
 export type AccountRoleType =
   | 'panitia'
   | 'madrasah'

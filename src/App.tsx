@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { ActiveTab, AwardCategory, Nomination, Transaction, RapbItem, CommitteeTask, InventoryItem, RundownItem, TaskStatus, UserSession, CommitteeAccount, OfficialDocument, RegulationRule, WhatsAppContact } from './types';
+import { ActiveTab, AwardCategory, Nomination, Transaction, RapbItem, CommitteeTask, InventoryItem, RundownItem, TaskStatus, UserSession, CommitteeAccount, OfficialDocument, RegulationRule, WhatsAppContact, AgendaDeadline } from './types';
 import {
   INITIAL_CATEGORIES,
   INITIAL_NOMINATIONS,
@@ -46,6 +46,11 @@ import {
   unlockCommitteeAccountLoginInFirestore,
   fetchLatestCommitteeAccountById,
 } from './services/committeeService';
+import {
+  getInitialAgendaDeadlines,
+  subscribeAgendaDeadlines,
+  saveAgendaDeadlinesToFirestore,
+} from './services/agendaService';
 import {
   subscribeWhatsAppContacts,
   bulkSyncWhatsAppContactsToFirestore,
@@ -448,6 +453,9 @@ export default function App() {
     }
   });
 
+  const [agendaDeadlines, setAgendaDeadlines] = useState<AgendaDeadline[]>(() => getInitialAgendaDeadlines());
+  const [coordinationInitialSubTab, setCoordinationInitialSubTab] = useState<'structure' | 'tasks' | 'inventory' | 'rundown' | 'deadline' | undefined>(undefined);
+
   const [accounts, setAccounts] = useState<CommitteeAccount[]>(() => {
     try {
       const saved = localStorage.getItem('sie_accounts');
@@ -647,6 +655,20 @@ export default function App() {
       },
       (error) => {
         console.warn('Realtime Firestore rundown notice:', error);
+      }
+    );
+    return () => unsubscribe();
+  }, [isAuthenticated]);
+
+  // Subscribe to Cloud Firestore Agenda Deadlines Countdown
+  useEffect(() => {
+    if (!isAuthenticated) return;
+    const unsubscribe = subscribeAgendaDeadlines(
+      (items) => {
+        setAgendaDeadlines(items);
+      },
+      (error) => {
+        console.warn('Realtime Firestore agenda_deadlines notice:', error);
       }
     );
     return () => unsubscribe();
@@ -1005,6 +1027,32 @@ export default function App() {
     }
   };
 
+  // Agenda Deadline Countdown Handlers with Firestore Real-time Integration
+  const handleAddAgendaDeadline = async (newItem: Omit<AgendaDeadline, 'id' | 'updatedAt'>) => {
+    const created: AgendaDeadline = {
+      ...newItem,
+      id: `agenda-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      updatedAt: new Date().toISOString(),
+    };
+    const next = [...agendaDeadlines, created];
+    setAgendaDeadlines(next);
+    await saveAgendaDeadlinesToFirestore(next);
+  };
+
+  const handleUpdateAgendaDeadline = async (updatedItem: AgendaDeadline) => {
+    const next = agendaDeadlines.map((item) =>
+      item.id === updatedItem.id ? { ...updatedItem, updatedAt: new Date().toISOString() } : item
+    );
+    setAgendaDeadlines(next);
+    await saveAgendaDeadlinesToFirestore(next);
+  };
+
+  const handleDeleteAgendaDeadline = async (id: string) => {
+    const next = agendaDeadlines.filter((item) => item.id !== id);
+    setAgendaDeadlines(next);
+    await saveAgendaDeadlinesToFirestore(next);
+  };
+
   // Account Handlers with Firestore Real-time Integration & Optimistic State
   const handleAddAccount = async (newAcc: Omit<CommitteeAccount, 'id'>) => {
     const tempId = `acc-${Date.now()}`;
@@ -1293,8 +1341,9 @@ export default function App() {
       {/* Magnetic Compass Cursor from miladsidogiri.id */}
       <CompassCursor />
 
-      {/* Mobile Top Header (Hanya di layar ponsel/tablet kecil untuk buka drawer menu) */}
-      <div className="md:hidden sticky top-0 z-40 bg-white/95 backdrop-blur-md border-b border-[rgba(36,33,28,0.12)] px-3 py-2 flex items-center justify-between shadow-2xs print:hidden">
+      {/* Mobile Top Header (Disembunyikan di Dasbor Utama karena Hero melengkung sudah menjadi header) */}
+      {(activeTab !== 'dashboard' || isPetugas) && (
+      <div className="md:hidden sticky top-0 z-40 bg-white/95 backdrop-blur-md border-b border-[rgba(36,33,28,0.1)] px-3 py-2.5 flex items-center justify-between shadow-2xs print:hidden rounded-b-2xl">
         <div className="flex items-center space-x-2">
           <button
             onClick={() => setIsMobileSidebarOpen(true)}
@@ -1320,12 +1369,13 @@ export default function App() {
             <RefreshCw className="w-4 h-4 text-[#8a7c4c]" />
           </button>
           {currentUser && (
-            <div className="w-7 h-7 rounded-lg bg-[#8a7c4c] text-white font-bold text-xs flex items-center justify-center shadow-xs">
+            <div className="w-7 h-7 rounded-full bg-[#8a7c4c] text-white font-bold text-xs flex items-center justify-center shadow-xs">
               {currentUser.name.charAt(0).toUpperCase()}
             </div>
           )}
         </div>
       </div>
+      )}
 
       {/* Main Layout Area with Left Sidebar & Content */}
       <div className="w-full mx-auto flex flex-1 min-h-screen">
@@ -1361,10 +1411,23 @@ export default function App() {
               <ViewErrorBoundary viewName="Dasbor Utama">
                 <DashboardView
                   setActiveTab={handleTabChange}
+                  onSelectNominationBranch={(branchId) => {
+                    setActiveNominationBranchId(branchId);
+                    handleTabChange('nominasi');
+                  }}
+                  onOpenMenu={() => setIsMobileSidebarOpen(true)}
                   transactions={transactions}
                   nominations={userVisibleNominations}
                   categories={userVisibleCategories}
                   tasks={tasks}
+                  agendaDeadlines={agendaDeadlines}
+                  onAddAgendaDeadline={handleAddAgendaDeadline}
+                  onUpdateAgendaDeadline={handleUpdateAgendaDeadline}
+                  onDeleteAgendaDeadline={handleDeleteAgendaDeadline}
+                  onOpenAgendaDeadlineView={() => {
+                    setCoordinationInitialSubTab('deadline');
+                    handleTabChange('koordinasi');
+                  }}
                   currentUser={currentUser}
                   onOpenAddNomination={() => {
                     handleTabChange('nominasi');
@@ -1423,6 +1486,12 @@ export default function App() {
                   tasks={tasks}
                   inventory={inventory}
                   rundown={rundown}
+                  agendaDeadlines={agendaDeadlines}
+                  onAddAgendaDeadline={handleAddAgendaDeadline}
+                  onUpdateAgendaDeadline={handleUpdateAgendaDeadline}
+                  onDeleteAgendaDeadline={handleDeleteAgendaDeadline}
+                  initialSubTab={coordinationInitialSubTab}
+                  onClearInitialSubTab={() => setCoordinationInitialSubTab(undefined)}
                   onAddTask={handleAddTask}
                   onUpdateTaskStatus={handleUpdateTaskStatus}
                   onDeleteTask={handleDeleteTask}
@@ -1512,7 +1581,16 @@ export default function App() {
       </div>
 
       {/* Mobile Bottom Navigation Bar */}
-      <BottomNav activeTab={activeTab} setActiveTab={handleTabChange} currentUser={currentUser} />
+      <BottomNav
+        activeTab={activeTab}
+        setActiveTab={handleTabChange}
+        currentUser={currentUser}
+        onOpenMenu={() => setIsMobileSidebarOpen(true)}
+        onQuickAdd={() => {
+          handleTabChange('nominasi');
+          setOpenAddNominationDirectly(true);
+        }}
+      />
     </div>
   );
 }
